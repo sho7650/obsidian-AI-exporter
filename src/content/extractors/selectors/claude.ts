@@ -24,8 +24,6 @@ export const SELECTORS = {
   // Primary targets the grid container that wraps the entire user turn,
   // so multi-paragraph questions and <pre>/<code> blocks stay together
   // in a single extracted message (see issue #200).
-  // Legacy selectors remain as fallbacks for older Claude DOM variants
-  // that did not expose [data-testid="user-message"].
   //
   // 2026-08: two fallbacks dropped, both measured at zero on the live pages.
   // `.bg-bg-300 p` — Claude removed the bg-bg-300 token outright (the user
@@ -34,9 +32,12 @@ export const SELECTORS = {
   // attribute, not by a class; the `!font-user-message` class that made this
   // substring match work disappeared a day after bg-bg-300 did. Chasing either
   // token would only buy the next rename.
+  //
+  // 2026-12 (issue #568): the last class fallback,
+  // `.whitespace-pre-wrap.break-words`, dropped for the same reason — the inner
+  // <p> lost `break-words` and the container's classes are now hashed.
   userMessage: [
-    '[data-testid="user-message"]', // Grid container (HIGH)
-    '.whitespace-pre-wrap.break-words', // Legacy inner <p> (LOW fallback)
+    '[data-testid="user-message"]', // User turn container (HIGH)
   ],
 
   // The virtual-row wrapper of one conversation turn.
@@ -102,13 +103,16 @@ export const SELECTORS = {
   // failure in 2026-07, which is why that platform anchors on
   // `[data-scroll-root]`. The thread scroller is the only element carrying
   // `data-autoscroll-container` (measured live 2026-09-12: 1 match, holding
-  // every `[data-index]` row), so anchor on that. The class-based fallback
-  // keeps a `:has([data-index])` guard: a fallback that resolves to the
-  // sidebar is worse than none, and the two looser class selectors that used
-  // to sit below it resolved there first, so they are gone.
+  // every `[data-index]` row), so anchor on that. The looser class selectors
+  // resolved to the sidebar first, and a fallback that does so is worse than
+  // none, so they are gone.
+  //
+  // 2026-12 (issue #568): the remaining class fallback, guarded with
+  // `:has([data-index])`, dropped too — the scroller's classes are now hashed.
+  // Re-measured live 2026-12-03: the marker is still the one scroller holding
+  // every mounted row.
   scrollContainer: [
     '[data-autoscroll-container]', // Semantic scroll root (HIGH)
-    '.overflow-y-auto.overflow-x-hidden.flex-1:has([data-index])', // Classes, thread-only (MEDIUM)
   ],
 } as const satisfies SelectorGroup;
 

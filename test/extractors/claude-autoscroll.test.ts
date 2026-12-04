@@ -29,11 +29,10 @@ function renderTurn(turn: Turn, index: number): string {
 }
 
 /**
- * The thread scroller as Claude renders it (measured live 2026-09-12): the
- * overflow classes plus the `data-autoscroll-container` marker.
+ * The thread scroller as Claude renders it (measured live 2026-12-03): a hashed
+ * class plus the `data-autoscroll-container` marker.
  */
-const SCROLLER_HTML =
-  '<div class="overflow-y-auto overflow-x-hidden flex-1" data-autoscroll-container="true" id="scroller"></div>';
+const SCROLLER_HTML = '<div class="_lvj0g" data-autoscroll-container="true" id="scroller"></div>';
 
 /**
  * Claude's left sidebar (`dframe-nav-scroll`, live 2026-09-12): it precedes the
@@ -223,10 +222,26 @@ describe('ClaudeExtractor auto-scroll (virtualization)', () => {
     expect(result.data?.messages).toHaveLength(3);
   });
 
+  it('never scrolls an element that lacks the thread marker, even if it holds rows (issue #568)', async () => {
+    document.body.innerHTML = SIDEBAR_HTML;
+    const sidebar = document.getElementById('sidebar') as HTMLElement;
+    sidebar.innerHTML = renderTurn({ role: 'user', content: 'Q1' }, 0);
+    const { maxScrolled } = installSidebarScrolling(sidebar);
+    sidebar.scrollTop = 200;
+    extractor.applySettings(settings());
+
+    const promise = extractor.extract();
+    await vi.runAllTimersAsync();
+    await promise;
+
+    expect(sidebar.scrollTop).toBe(200);
+    expect(maxScrolled()).toBe(200);
+  });
+
   it('warns when accumulation times out without ever reaching the top', async () => {
     // A container that mounts a brand-new turn on every scroll and never
     // reaches scrollTop 0 — accumulation can never stabilize.
-    document.body.innerHTML = `<div class="overflow-y-auto overflow-x-hidden flex-1" id="scroller"></div>`;
+    document.body.innerHTML = SCROLLER_HTML;
     const scroller = document.getElementById('scroller') as HTMLElement;
     let scrollTop = MAX_SCROLL;
     let counter = 0;
@@ -307,7 +322,7 @@ describe('ClaudeExtractor message watermark (issue #465)', () => {
     // scrolling the sidebar would clear the badge.
     document.body.innerHTML = `
       <nav id="sidebar"><div data-index="99"></div></nav>
-      <div class="overflow-y-auto overflow-x-hidden flex-1">
+      <div data-autoscroll-container="true">
         <div data-index="2"></div><div data-index="3"></div>
       </div>`;
 

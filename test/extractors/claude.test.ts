@@ -531,7 +531,7 @@ describe('ClaudeExtractor', () => {
         setClaudeLocation('test-123');
         loadFixture(`
           <div data-test-render-count="2">
-            <p class="whitespace-pre-wrap break-words">User message</p>
+            <div data-testid="user-message"><p class="whitespace-pre-wrap break-words">User message</p></div>
           </div>
           <div data-test-render-count="2">
             <div class="font-claude-response">
@@ -547,7 +547,7 @@ describe('ClaudeExtractor', () => {
         setClaudeLocation('test-123');
         loadFixture(`
           <div class="group">
-            <p class="whitespace-pre-wrap break-words">Message</p>
+            <div data-testid="user-message"><p class="whitespace-pre-wrap break-words">Message</p></div>
           </div>
           <div class="group">
             <div class="font-claude-response">
@@ -575,42 +575,16 @@ describe('ClaudeExtractor', () => {
         expect(userMessages[0].content).toBe('User text');
       });
 
-      it('works with legacy .whitespace-pre-wrap fallback', async () => {
-        // When [data-testid="user-message"] is absent (older Claude DOM),
-        // the selector chain falls through to .whitespace-pre-wrap.break-words.
+      it('does not read text outside [data-testid="user-message"] as a user turn (issue #568)', () => {
         setClaudeLocation('test-123');
         loadFixture(`
-          <p class="whitespace-pre-wrap break-words">User question</p>
-          <div class="font-claude-response">
+          <p class="whitespace-pre-wrap break-words">Not a user turn</p>
+          <div data-testid="assistant-message">
             <div class="standard-markdown"><p>Response</p></div>
           </div>
         `);
-        const result = await extractor.extract();
-        expect(result.data?.messages.some(m => m.role === 'user')).toBe(true);
-      });
-
-      it('works with tertiary selector ([class*=user-message])', async () => {
-        setClaudeLocation('test-123');
-        loadFixture(`
-          <div class="some-user-message-class">User text</div>
-          <div class="font-claude-response">
-            <div class="standard-markdown"><p>Response</p></div>
-          </div>
-        `);
-        // This tests the fallback exists, actual matching depends on DOM structure
-        expect(true).toBe(true);
-      });
-
-      it('works with quaternary selector (.bg-bg-300 p)', async () => {
-        setClaudeLocation('test-123');
-        loadFixture(`
-          <div class="bg-bg-300"><p>User message in bg-bg-300</p></div>
-          <div class="font-claude-response">
-            <div class="standard-markdown"><p>Response</p></div>
-          </div>
-        `);
-        // Tests fallback chain
-        expect(true).toBe(true);
+        const messages = extractor.extractMessages();
+        expect(messages.map(m => m.role)).toEqual(['assistant']);
       });
 
       it('falls back to textContent when innerHTML produces no markdown', () => {
@@ -639,7 +613,7 @@ describe('ClaudeExtractor', () => {
       it('works with primary selector ([data-testid="assistant-message"])', async () => {
         setClaudeLocation('test-123');
         loadFixture(`
-          <p class="whitespace-pre-wrap break-words">Question</p>
+          <div data-testid="user-message"><p class="whitespace-pre-wrap break-words">Question</p></div>
           <div data-testid="assistant-message">
             <div class="standard-markdown"><p>Answer</p></div>
           </div>
@@ -651,7 +625,7 @@ describe('ClaudeExtractor', () => {
       it('works with secondary selector ([data-cds="AssistantMessage"])', async () => {
         setClaudeLocation('test-123');
         loadFixture(`
-          <p class="whitespace-pre-wrap break-words">Question</p>
+          <div data-testid="user-message"><p class="whitespace-pre-wrap break-words">Question</p></div>
           <div data-cds="AssistantMessage">
             <div class="standard-markdown"><p>Answer</p></div>
           </div>
@@ -663,7 +637,7 @@ describe('ClaudeExtractor', () => {
       it('works with tertiary selector ([data-is-streaming])', async () => {
         setClaudeLocation('test-123');
         loadFixture(`
-          <p class="whitespace-pre-wrap break-words">Question</p>
+          <div data-testid="user-message"><p class="whitespace-pre-wrap break-words">Question</p></div>
           <div data-is-streaming="false">
             <div class="standard-markdown"><p>Streamed response</p></div>
           </div>
@@ -678,7 +652,7 @@ describe('ClaudeExtractor', () => {
       it('works with fallback chain', async () => {
         setClaudeLocation('test-123');
         loadFixture(`
-          <p class="whitespace-pre-wrap break-words">Question</p>
+          <div data-testid="user-message"><p class="whitespace-pre-wrap break-words">Question</p></div>
           <div class="font-claude-response">
             <div class="progressive-markdown"><p>Progressive content</p></div>
           </div>
@@ -730,24 +704,6 @@ describe('ClaudeExtractor', () => {
         { role: 'assistant', content: '<p>Normal response</p>' },
       ]);
       // Should not throw even with edge case content
-      const result = await extractor.extract();
-      expect(result.success).toBe(true);
-    });
-
-    it('logs warning when fallback selectors used', async () => {
-      setClaudeLocation('test-123');
-      // Use non-primary selectors
-      loadFixture(`
-        <div data-test-render-count="2">
-          <p class="whitespace-pre-wrap break-words">Message</p>
-        </div>
-        <div data-test-render-count="2">
-          <div class="font-claude-response">
-            <div class="standard-markdown"><p>Response</p></div>
-          </div>
-        </div>
-      `);
-      // No explicit warning in current implementation, but extraction should succeed
       const result = await extractor.extract();
       expect(result.success).toBe(true);
     });
@@ -985,25 +941,6 @@ console.log(x);</code></pre>
       expect(userMessages[0].content).toBe('Real user message');
     });
 
-    it('falls back to legacy .whitespace-pre-wrap selector when data-testid is absent', async () => {
-      // Legacy Claude DOM variants that do not use [data-testid="user-message"]
-      // must continue to work via the fallback selector chain.
-      setClaudeLocation('test-123');
-      loadFixture(`
-        <p class="whitespace-pre-wrap break-words">Legacy message</p>
-        <div class="font-claude-response" data-is-streaming="false">
-          <div class="standard-markdown"><p>Answer</p></div>
-        </div>
-      `);
-
-      const result = await extractor.extract();
-
-      expect(result.success).toBe(true);
-      const userMessages = result.data?.messages.filter(m => m.role === 'user') ?? [];
-      expect(userMessages.length).toBeGreaterThanOrEqual(1);
-      expect(userMessages[0].content).toContain('Legacy message');
-    });
-
     it('returns a readable title for a multi-paragraph first user message', () => {
       // getTitle() → getFirstMessageTitle() calls textContent on the first match.
       // With the container as primary selector, textContent includes all paragraphs,
@@ -1051,12 +988,7 @@ console.log(x);</code></pre>
       setClaudeLocation('12345678-1234-1234-1234-123456789012');
       const originalQSA = document.querySelectorAll.bind(document);
       vi.spyOn(document, 'querySelectorAll').mockImplementation(selector => {
-        // Throw regardless of which user-message selector the extractor tries first
-        // (selector order may change; match both the primary and the legacy fallback).
-        if (
-          typeof selector === 'string' &&
-          (selector.includes('user-message') || selector.includes('whitespace-pre-wrap'))
-        ) {
+        if (typeof selector === 'string' && selector.includes('user-message')) {
           throw 'string thrown as error';
         }
         return originalQSA(selector);

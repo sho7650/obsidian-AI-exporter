@@ -195,8 +195,8 @@ Date tokens use the user's local time zone and are computed at save time via `ge
 
 **Claude** uses React components. Key selectors in `claude.ts`:
 
-- `.whitespace-pre-wrap.break-words` - user message content
-- `.font-claude-response` - assistant response content
+- `[data-testid="user-message"]` - user message content
+- `[data-testid="assistant-message"]` - assistant response content
 - `#markdown-artifact` - Deep Research / Artifact content
 - `span.inline-flex a[href^="http"]` - inline citations
 
