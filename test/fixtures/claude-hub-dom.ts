@@ -5,6 +5,8 @@
  * is gone, and each answer is a single
  * `[data-testid="assistant-message"][data-cds="AssistantMessage"][data-is-streaming]`
  * element that also holds a screen-reader heading and the message actions bar.
+ * The scroller and user-message markup were re-measured on 2026-12-03, when
+ * their utility classes had become hashed ones (issue #568).
  */
 
 import { loadFixture, setClaudeLocation } from './dom-helpers';
@@ -65,9 +67,7 @@ function renderUser(text: string): string {
     <div data-user-scope="" class="group group/message-row min-w-0">
       <div data-cds="UserMessage" data-turn-key="${TURN_KEY}">
         <div class="cds-user-message-body">
-          <div data-testid="user-message" class="relative grid min-w-0 grid-cols-1 gap-2">
-            <div class="contents"><p class="whitespace-pre-wrap break-words" dir="ltr">${text}</p></div>
-          </div>
+          <div data-testid="user-message" class="_zpz02"><p class="whitespace-pre-wrap">${text}</p></div>
         </div>
         <div data-cds="MessageActions" data-deferred="" data-size="xs"></div>
       </div>
@@ -108,7 +108,7 @@ export function createClaudeHubPage(conversationId: string, messages: ClaudeHubM
   setClaudeLocation(conversationId);
   loadFixture(`
     <div data-testid="bardhub-claudechat-root">
-      <div data-autoscroll-container="true" class="overflow-y-auto overflow-x-hidden flex-1">
+      <div data-autoscroll-container="true" class="_lvj0g">
         <div role="feed" data-perf-region="transcript" aria-label="Chat messages">
           <div data-testid="transcript-sizer">${messages.map(renderRow).join('')}</div>
         </div>
