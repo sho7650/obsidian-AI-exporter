@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.17](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.16...v2.14.17) (2026-12-04)
+
+
+### Bug Fixes
+
+* drop dead Claude user message and scroll container fallbacks ([#653](https://github.com/sho7650/obsidian-AI-exporter/issues/653)) ([a2f0308](https://github.com/sho7650/obsidian-AI-exporter/commit/a2f03084bdb82b322713a9a75cd6504ffe5cb807)), closes [#568](https://github.com/sho7650/obsidian-AI-exporter/issues/568)
+
 ## [2.14.16](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.15...v2.14.16) (2026-11-08)
 
 
