@@ -8,6 +8,7 @@ import { ObsidianApiClient } from '../lib/obsidian-api';
 import { getErrorMessage } from '../lib/error-utils';
 import { renderNote } from '../lib/note-generator';
 import { countLines, neutralizeLiveHtml } from '../lib/html-gate';
+import { neutralizePluginSyntax } from '../lib/plugin-syntax-gate';
 import { isOverNoteSize, noteSizeError } from './note-size';
 import { DEFAULT_NOTE_SIZE_MIB } from '../lib/constants';
 import {
@@ -122,7 +123,11 @@ async function appendToExistingNote(
   // the context of the existing body but changes only their lines.
   const flatExisting = maybeFlatten(existingBody, settings);
   const joined = `${flatExisting}\n\n${maybeFlatten(tail, settings)}`;
-  const gated = neutralizeLiveHtml(joined, { repairFromLine: countLines(flatExisting) + 1 });
+  // The plugin gate runs first and changes only the same tail lines (DES-020).
+  const fromLine = countLines(flatExisting) + 1;
+  const gated = neutralizeLiveHtml(neutralizePluginSyntax(joined, { fromLine }), {
+    repairFromLine: fromLine,
+  });
   if (gated === null) {
     console.warn('[G2O Background] append refused: open html block or unparseable note', {
       id: note.frontmatter.id,

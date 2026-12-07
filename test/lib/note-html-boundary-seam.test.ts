@@ -27,6 +27,7 @@ import { ClaudeExtractor } from '../../src/content/extractors/claude';
 import { NotebookLMExtractor } from '../../src/content/extractors/notebooklm';
 import { PerplexityExtractor } from '../../src/content/extractors/perplexity';
 import { neutralizeLiveHtml } from '../../src/lib/html-gate';
+import { neutralizePluginSyntax } from '../../src/lib/plugin-syntax-gate';
 import { generateNoteContent } from '../../src/lib/note-generator';
 import { MAX_MATH_LENGTH } from '../../src/lib/constants';
 import { DEFAULT_SYNC_SETTINGS } from '../../src/lib/settings-schema';
@@ -536,3 +537,36 @@ function expectAttributesEscaped(body: string): void {
   expect(spans.length).toBe(countAttributeTokens(oracle.parse(body, { html: [] })));
   for (const span of spans) expect(isMechanicallyEscaped(span), span).toBe(true);
 }
+
+// ---------------------------------------------------------------------------
+// Seam 4: the plugin-syntax gate and the HTML gate are independent (DES-020 §3.0)
+// ---------------------------------------------------------------------------
+
+/** Plugin syntax placed around a payload, so both gates have work on one body. */
+const PLUGIN_FORMS: ReadonlyArray<[string, (text: string) => string]> = [
+  ['none', text => text],
+  ['fence before', text => `${F3}dataviewjs\n${text}\n${F3}`],
+  ['quoted fence after', text => `${text}\n> ${F3}js-engine\n> x\n> ${F3}`],
+  ['inline js and a tag on the same line', text => `\`$=1\` <% x %> ${text}`],
+  ['tag right before the payload HTML', text => insertBeforeFirstTag(text, '<% x %>')],
+];
+
+/** Insert `tag` right before the payload's first `<`, on the same line. */
+function insertBeforeFirstTag(text: string, tag: string): string {
+  const at = text.indexOf('<');
+  return at === -1 ? `${tag}${text}` : `${text.slice(0, at)}${tag}${text.slice(at)}`;
+}
+
+describe('seam: plugin-syntax gate before the HTML gate (DES-020 §4)', () => {
+  const cases = TEXT_PAYLOADS.flatMap(({ name, text }) =>
+    PLUGIN_FORMS.map(([form, place]) => ({ name: `${name} / ${form}`, text: place(text) }))
+  );
+
+  it.each(cases)('$name', ({ text }) => {
+    // The plugin gate neither creates nor removes HTML, so the two gates
+    // commute: the HTML gate's work does not depend on which runs first.
+    const pluginFirst = neutralizeLiveHtml(neutralizePluginSyntax(text));
+    expect(pluginFirst).toBe(neutralizePluginSyntax(neutralizeLiveHtml(text)));
+    expect(rawHtml(keepNestedFootnote(pluginFirst))).toEqual([]);
+  });
+});
