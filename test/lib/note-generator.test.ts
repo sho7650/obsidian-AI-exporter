@@ -148,3 +148,40 @@ describe('generateNoteContent', () => {
     });
   });
 });
+
+describe('plugin-syntax gate (DES-020 C2)', () => {
+  const ZWSP = '\u200B';
+  const note = createTestNote();
+
+  it('breaks a template tag in the title before YAML escaping', () => {
+    const tagged = createTestNote({
+      frontmatter: { ...note.frontmatter, title: 'Plan <% tp.file.title %>' },
+    });
+    const { content } = renderNote(tagged, createTestSettings());
+    expect(content).toContain(`title: "Plan <${ZWSP}% tp.file.title %>"`);
+    expect(content).not.toContain('<%');
+  });
+
+  it('runs every frontmatter value through the tag rule, tags included', () => {
+    const tagged = createTestNote({
+      frontmatter: {
+        ...note.frontmatter,
+        id: 'gemini_<%x%>',
+        url: 'https://example.com/<%x%>',
+        tags: ['ai', '<%x%>'],
+      },
+    });
+    expect(renderNote(tagged, createTestSettings()).content).not.toContain('<%');
+  });
+
+  it('gates the body before the HTML gate', () => {
+    const body =
+      '> [!NOTE] Gemini\n> ```dataviewjs\n> dv.paragraph(1)\n> ```\n\n`$=1` <%* x %> <b>';
+    const { content, gatedBodyLength } = renderNote(createTestNote({ body }), createTestSettings());
+    const gated = `> [!NOTE] Gemini\n> \`\`\`text-dataviewjs\n> dv.paragraph(1)\n> \`\`\`\n\n\`$${ZWSP}=1\` \\<${ZWSP}%* x %> \\<b>`;
+    // The HTML gate escapes every `<` on a line it finds live HTML on, so the
+    // broken template tag gains a backslash too: still inert, still no `<%`.
+    expect(content.endsWith(`---\n\n${gated}`)).toBe(true);
+    expect(gatedBodyLength).toBe(gated.length);
+  });
+});

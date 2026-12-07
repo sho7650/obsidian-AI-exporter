@@ -272,3 +272,48 @@ describe('flattening the two parts apart', () => {
     expect(apart).toBe(flattenLargeCallouts(`${existing.join('\n')}\n\n${tail.join('\n')}`, max));
   });
 });
+
+describe('append: plugin-syntax gate (DES-020 C2)', () => {
+  const ZWSP = '\u200B';
+
+  it("keeps the user's own plugin syntax byte-identical and gates only the tail", async () => {
+    const existing = [
+      '> [!QUESTION] User',
+      '> hi',
+      '',
+      '```dataviewjs',
+      'dv.list(dv.pages())',
+      '```',
+      '`$=dv.current().file.name` <% tp.date.now() %>',
+      '',
+      '> [!NOTE] Claude',
+      '> ok',
+    ];
+    const tail = [
+      '> [!QUESTION] User',
+      '> next',
+      '',
+      '> [!NOTE] Claude',
+      '> ```js-engine',
+      '> return 1',
+      '> ```',
+      '> `$=1` <%* x %>',
+    ];
+    mockClient.getFile.mockResolvedValue(existingFile(existing));
+
+    const result = await handleSave(settings, noteWith(existing, tail));
+
+    expect(result.success).toBe(true);
+    expect(writtenBody()).toBe(
+      [
+        ...existing,
+        '',
+        ...tail.slice(0, 4),
+        '> ```text-js-engine',
+        '> return 1',
+        '> ```',
+        `> \`$${ZWSP}=1\` <${ZWSP}%* x %>`,
+      ].join('\n')
+    );
+  });
+});
