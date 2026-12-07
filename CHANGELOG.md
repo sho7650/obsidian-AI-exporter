@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.18](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.17...v2.14.18) (2026-12-07)
+
+
+### Bug Fixes
+
+* force minimatch 11 to resolve dev-only advisories ([#658](https://github.com/sho7650/obsidian-AI-exporter/issues/658)) ([edbb3c0](https://github.com/sho7650/obsidian-AI-exporter/commit/edbb3c059e89631d23393361644d725399dd829a))
+
+
+### Miscellaneous
+
+* **deps-dev:** bump cross-spawn from 7.0.6 to 7.1.2 ([#656](https://github.com/sho7650/obsidian-AI-exporter/issues/656)) ([24a6eb9](https://github.com/sho7650/obsidian-AI-exporter/commit/24a6eb96af1bdb87e7eb17294dddf9f5f92ef6e9))
+* **deps:** bump dompurify from 3.4.17 to 3.5.0 ([#655](https://github.com/sho7650/obsidian-AI-exporter/issues/655)) ([49cfab3](https://github.com/sho7650/obsidian-AI-exporter/commit/49cfab3a2fd664a1070d618621c6103af7af0dc3))
+
 ## [2.14.17](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.16...v2.14.17) (2026-12-04)
 
 
