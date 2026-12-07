@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.19](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.18...v2.14.19) (2026-12-07)
+
+
+### Documentation
+
+* design note output hardening (DES-020) ([#657](https://github.com/sho7650/obsidian-AI-exporter/issues/657)) ([787db17](https://github.com/sho7650/obsidian-AI-exporter/commit/787db17a9abc1316cd007777bbf3972a3bd76f11))
+
 ## [2.14.18](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.17...v2.14.18) (2026-12-07)
 
 
