@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.20](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.19...v2.14.20) (2026-12-07)
+
+
+### Bug Fixes
+
+* neutralise plugin-executable syntax in saved notes ([#661](https://github.com/sho7650/obsidian-AI-exporter/issues/661)) ([4fd9c5f](https://github.com/sho7650/obsidian-AI-exporter/commit/4fd9c5f2071b5ca4893afbe4c55d9551d5901ad7))
+
 ## [2.14.19](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.18...v2.14.19) (2026-12-07)
 
 
