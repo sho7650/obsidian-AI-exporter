@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.21](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.20...v2.14.21) (2026-12-18)
+
+
+### Bug Fixes
+
+* explain non-conversation Claude pages instead of "No messages found" ([#666](https://github.com/sho7650/obsidian-AI-exporter/issues/666)) ([ed83748](https://github.com/sho7650/obsidian-AI-exporter/commit/ed83748e4ebfc9fa7aec4df969f499d77e249303)), closes [#560](https://github.com/sho7650/obsidian-AI-exporter/issues/560)
+
 ## [2.14.20](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.19...v2.14.20) (2026-12-07)
 
 
