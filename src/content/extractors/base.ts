@@ -37,6 +37,15 @@ import { buildDeepResearchExtraction } from './deep-research-result';
  * getScrollConfig() so the base extract() flow scrolls up and harvests each
  * window instead of reading the DOM once.
  */
+/**
+ * Error for a Sync pressed on a page of a supported host that is not a
+ * conversation, such as Claude's standalone `/artifact/{id}` page (#560).
+ * Without it the user saw "No messages found", which reads as a broken
+ * selector rather than "open a chat first".
+ */
+export const NO_CONVERSATION_ON_PAGE_ERROR =
+  'This page has no conversation to save. Open a chat and sync from there.';
+
 export interface ScrollConfig {
   /** Scroll container selectors, priority order (HIGH → LOW). */
   readonly container: readonly string[];
@@ -124,6 +133,10 @@ export abstract class BaseExtractor implements IConversationExtractor {
         };
       }
 
+      if (this.isNonConversationPage()) {
+        return { success: false, error: NO_CONVERSATION_ON_PAGE_ERROR };
+      }
+
       const deepResearchResult = this.tryExtractDeepResearch();
       if (deepResearchResult) {
         return deepResearchResult;
@@ -158,6 +171,17 @@ export abstract class BaseExtractor implements IConversationExtractor {
   }
 
   // ========== Template Method Hooks ==========
+
+  /**
+   * Hook: true on a page of the platform's host that is known not to be a
+   * conversation (e.g. Claude's `/artifact/{id}`, #560). Decided from a
+   * positive signal, never from a missing conversation id: some real chats
+   * have no id in their URL, and calling those "not a conversation" would
+   * hide a selector break behind the wrong advice.
+   */
+  protected isNonConversationPage(): boolean {
+    return false;
+  }
 
   /**
    * Hook: attempt Deep Research extraction before normal extraction.

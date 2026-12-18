@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { BaseExtractor } from '../../src/content/extractors/base';
+import { BaseExtractor, NO_CONVERSATION_ON_PAGE_ERROR } from '../../src/content/extractors/base';
 import type {
   ExtractionResult,
   ExtensionSettings,
@@ -18,6 +18,13 @@ class TestExtractor extends BaseExtractor {
 
   canExtract(): boolean {
     return this.canExtractValue;
+  }
+
+  // Allow tests to simulate a page that the platform marks as not a conversation
+  nonConversationPageValue = false;
+
+  isNonConversationPage(): boolean {
+    return this.nonConversationPageValue;
   }
 
   getConversationId(): string | null {
@@ -414,6 +421,27 @@ describe('BaseExtractor', () => {
     });
 
     it('returns no-messages error when extractMessages returns empty', async () => {
+      const result = await extractor.extract();
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('No messages found');
+    });
+
+    it('returns no-conversation error on a page the platform marks as not a conversation', async () => {
+      extractor.nonConversationPageValue = true;
+      const result = await extractor.extract();
+      expect(result.success).toBe(false);
+      expect(result.error).toBe(NO_CONVERSATION_ON_PAGE_ERROR);
+    });
+
+    it('does not collect messages on a non-conversation page', async () => {
+      extractor.nonConversationPageValue = true;
+      const spy = vi.spyOn(extractor, 'extractMessages');
+      await extractor.extract();
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('keeps "No messages found" when a conversation page has no id in its URL', async () => {
+      vi.spyOn(extractor, 'getConversationId').mockReturnValue(null);
       const result = await extractor.extract();
       expect(result.success).toBe(false);
       expect(result.error).toContain('No messages found');

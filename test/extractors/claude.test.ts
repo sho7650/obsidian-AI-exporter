@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ClaudeExtractor } from '../../src/content/extractors/claude';
+import { NO_CONVERSATION_ON_PAGE_ERROR } from '../../src/content/extractors/base';
 import {
   loadFixture,
   clearFixture,
@@ -981,6 +982,37 @@ console.log(x);</code></pre>
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Not on a Claude page');
+    });
+
+    it('explains that a standalone artifact page has no conversation (#560)', async () => {
+      // Live DOM 2026-12-18: /artifact/{id} renders the artifact in a
+      // cross-origin claudeusercontent.com iframe with no message elements.
+      defineLocation('claude.ai', '/artifact/Swnkp3rKLWoPnt4zF8dGdV');
+      loadFixture(
+        '<main><iframe src="https://example.frame.claudeusercontent.com/_f/1"></iframe></main>'
+      );
+      const result = await extractor.extract();
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe(NO_CONVERSATION_ON_PAGE_ERROR);
+    });
+
+    it('explains that the artifact library page has no conversation (#560)', async () => {
+      defineLocation('claude.ai', '/artifacts');
+      loadFixture('<main><a href="/artifact/abc">An artifact</a></main>');
+      const result = await extractor.extract();
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe(NO_CONVERSATION_ON_PAGE_ERROR);
+    });
+
+    it('keeps "No messages found" on /new, where a chat can exist before its URL has an id', async () => {
+      defineLocation('claude.ai', '/new');
+      loadFixture('<div class="empty-conversation"></div>');
+      const result = await extractor.extract();
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('No messages found');
     });
 
     it('returns stringified error for non-Error throw in catch block', async () => {
