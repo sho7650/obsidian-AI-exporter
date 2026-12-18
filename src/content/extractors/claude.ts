@@ -114,6 +114,17 @@ export class ClaudeExtractor extends BaseExtractor {
   }
 
   /**
+   * The artifact library (`/artifacts`) and a standalone artifact
+   * (`/artifact/{id}`) hold no conversation: measured live 2026-12-18, the
+   * artifact renders in a cross-origin claudeusercontent.com iframe and the
+   * page has no message elements (#560). The artifact itself is not exported:
+   * Claude has its own way to save an artifact, so the extension leaves it out.
+   */
+  protected isNonConversationPage(): boolean {
+    return /^\/artifacts?(\/|$)/.test(window.location.pathname);
+  }
+
+  /**
    * Get conversation title
    *
    * Priority:
