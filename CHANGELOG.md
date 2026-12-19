@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.22](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.21...v2.14.22) (2026-12-19)
+
+
+### Miscellaneous
+
+* **deps-dev:** bump vite from 8.3.5 to 8.4.4 ([#665](https://github.com/sho7650/obsidian-AI-exporter/issues/665)) ([64c3c65](https://github.com/sho7650/obsidian-AI-exporter/commit/64c3c654247cfdc66a051f89cbea49af8b30c354))
+
 ## [2.14.21](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.20...v2.14.21) (2026-12-18)
 
 
