@@ -82,6 +82,7 @@ nix run .#format-check    # Prettier formatting (check only, for CI)
 nix run .#test            # Run test suite (vitest)
 nix run .#test-watch      # Run tests in watch mode
 nix run .#test-coverage   # Run tests with coverage report
+nix run .#security        # Trivy: dependency vulnerabilities + secrets (ADR-048; run outside the sandbox)
 ```
 
 Naming: Nix attribute names cannot contain `:`, so `npm run e2e:auth` maps to `nix run .#e2e-auth`. If `node_modules/` is missing, the wrapper exits with an instruction to run `npm ci` first (no auto-install per project rules).

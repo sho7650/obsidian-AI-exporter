@@ -1,0 +1,64 @@
+name: Security
+
+# Dependency vulnerability scan with Trivy (ADR-048).
+# Warning-only by design: a new advisory must not block unrelated PRs or the
+# release-please PR. Shipped dependencies are gated separately by the
+# `npm audit --omit=dev` step in ci.yml (#548).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, so an advisory published without any push is still noticed.
+    - cron: '17 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # Least privilege; no secrets are used in this job
+    env:
+      # Pinned Trivy release. Do not use aquasecurity/trivy-action or setup-trivy:
+      # their tags were force-pushed with credential-stealing code on 2026-03-19
+      # (CVE-2026-33634, GHSA-69fq-xp46-6x23). See ADR-048.
+      TRIVY_VERSION: '0.77.0'
+      # sha256 of trivy_0.77.0_Linux-64bit.tar.gz, copied from
+      # https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_checksums.txt
+      # (the checksums file's sigstore bundle was verified with `cosign verify-blob`, 2026-12-19).
+      TRIVY_SHA256: 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Trivy (pinned and checksum-verified)
+        run: |
+          tarball="$RUNNER_TEMP/trivy.tar.gz"
+          curl -sSfL -o "$tarball" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "$tarball" -C "$RUNNER_TEMP" trivy
+          "$RUNNER_TEMP/trivy" --version
+
+      - name: Scan dependencies (HIGH/CRITICAL, warning only)
+        run: |
+          report="$RUNNER_TEMP/trivy.json"
+          "$RUNNER_TEMP/trivy" fs --config trivy.yaml --scanners vuln \
+            --severity HIGH,CRITICAL --exit-code 0 --format json --output "$report" .
+          count=$(jq '[.Results[]?.Vulnerabilities[]?] | length' "$report")
+          {
+            echo "## Trivy dependency scan (HIGH/CRITICAL)"
+            echo
+            echo "Trivy ${TRIVY_VERSION}: ${count} finding(s). This job never fails on findings (ADR-048)."
+            echo
+            echo '```'
+            "$RUNNER_TEMP/trivy" convert --format table "$report"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$count" -gt 0 ]; then
+            jq -r '.Results[]? | .Target as $t | .Vulnerabilities[]? |
+              "::warning title=\(.VulnerabilityID) (\(.Severity))::\(.PkgName) \(.InstalledVersion) in \($t); fixed in \(.FixedVersion // "n/a")"' "$report"
+          fi
