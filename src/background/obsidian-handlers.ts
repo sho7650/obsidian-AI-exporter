@@ -17,7 +17,7 @@ import {
   getDateVariables,
   getSearchBasePath,
 } from '../lib/path-utils';
-import { lookupExistingFile, buildAppendContent } from '../lib/append-utils';
+import { lookupExistingFile, buildAppendContent, type AppendMismatch } from '../lib/append-utils';
 import { applyLineEnding } from '../lib/frontmatter-parser';
 import { classifyNoteProbe, isSameConversation, type ProbeState } from '../lib/note-identity';
 import { evaluateTruncationGuard } from '../lib/truncation-guard';
@@ -89,6 +89,32 @@ const APPEND_REFUSED_HTML =
   '<script> or an HTML comment), which you can close in Obsidian, or the new messages contain ' +
   'HTML that cannot be added safely. Turn off append mode for this save to write the note in full.';
 
+// Says why and what it costs, because the limit is one the user can hit
+// without having done anything wrong (issue #528, ADR-050).
+const APPEND_REFUSED_MISMATCH =
+  'Cannot append: the messages in the existing note cannot be found in this conversation, so ' +
+  'the extension cannot tell which messages are new. This happens when text in the note was ' +
+  'changed, or written before or inside a message (notes written after a message are fine), ' +
+  'when messages were removed from the note or edited in the chat, or when the save step ' +
+  'changed a message (such as the language of a dataviewjs code block). Nothing was written. ' +
+  'Turn off append mode for this save to write the note in full; that replaces any edits you ' +
+  'made to it.';
+
+/** Name why an append was refused, so a report of the error is actionable. */
+function logAppendMismatch(note: ObsidianNote, mismatch: AppendMismatch): void {
+  console.info(
+    '[G2O Background] Append refused: the existing note does not match the conversation',
+    {
+      id: note.frontmatter.id,
+      reason: mismatch.reason,
+      existingMessages: mismatch.existingMessages,
+      extractedMessages: mismatch.extractedMessages,
+      anchorSize: mismatch.anchorSize,
+      matches: mismatch.matches,
+    }
+  );
+}
+
 /**
  * Append the new messages to the note found at `path`, unless the capture is
  * truncated and would shrink it (ADR-033).
@@ -109,6 +135,10 @@ async function appendToExistingNote(
   const appendResult = buildAppendContent(existingContent, note, settings);
   if (appendResult === null) {
     return { success: true, isNewFile: false, messagesAppended: 0 };
+  }
+  if ('mismatch' in appendResult) {
+    logAppendMismatch(note, appendResult);
+    return { success: false, error: APPEND_REFUSED_MISMATCH };
   }
   const { frontmatter, existingBody, tail, eol } = appendResult;
   // Flatten first, restore the file's own line ending last (ADR-026).
