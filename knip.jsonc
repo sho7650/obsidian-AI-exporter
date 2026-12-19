@@ -17,5 +17,9 @@
     "src/content/index.ts",
     "src/popup/index.ts",
     "src/offscreen/offscreen.ts"
-  ]
+  ],
+
+  // `npm run security` calls trivy, a system binary (nixpkgs for
+  // `nix run .#security`, or a local install), not an npm package (ADR-048).
+  "ignoreBinaries": ["trivy"]
 }

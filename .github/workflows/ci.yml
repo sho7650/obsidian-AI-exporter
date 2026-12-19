@@ -29,6 +29,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Audit production dependencies
+        # Fail on a HIGH/CRITICAL advisory in a dependency that ships in the
+        # extension (#548, ADR-048). Dev tooling is scanned warning-only by
+        # Trivy in security.yml.
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Validate commit messages
         # Skip for Dependabot PRs: commit messages use "Bump" (sentence-case) which
         # violates subject-case rule. Final message is controlled via squash merge.

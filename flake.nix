@@ -88,6 +88,9 @@
                 pkgs.diffoscope
               ]
               ''node scripts/compare-build.mjs "$@"'';
+          # Dependency vulnerability + secret scan with Trivy from nixpkgs
+          # (settings in trivy.yaml). CI pins its own Trivy release (ADR-048).
+          security = appWith "security" [ pkgs.trivy ] ''trivy fs --config trivy.yaml --scanners vuln,secret "$@" .'';
           format = app "format" ''prettier --write "src/**/*.{ts,tsx,css,html}" "$@"'';
           format-check = app "format-check" ''prettier --check "src/**/*.{ts,tsx,css,html}" "$@"'';
           test = app "test" ''vitest run "$@"'';

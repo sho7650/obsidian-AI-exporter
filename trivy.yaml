@@ -1,0 +1,15 @@
+# Shared Trivy settings for `nix run .#security` and the Security workflow
+# (.github/workflows/security.yml). Scanners and severity are chosen on the
+# command line, because the local run and CI differ on purpose (ADR-048).
+pkg:
+  # Trivy hides devDependencies by default. Include them: npm audit --omit=dev in
+  # ci.yml already gates the shipped ones, so Trivy's job is the dev tooling.
+  include-dev-deps: true
+scan:
+  skip-dirs:
+    - node_modules # installed tree; package-lock.json is scanned instead
+    - dist # build output
+    - coverage # test reports
+    - e2e/auth # E2E Chrome profile cache; times out the scan (FATAL) if included
+  skip-files:
+    - .mcp.json # local, gitignored MCP config that holds a real API key; never committed

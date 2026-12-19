@@ -11,6 +11,7 @@
     "lint:platforms": "node scripts/lint-platforms.mjs",
     "lint:dead": "knip",
     "compare-build": "node scripts/compare-build.mjs",
+    "security": "trivy fs --config trivy.yaml --scanners vuln,secret .",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,html}\" \"README.md\" \"README.ja.md\" \"CLAUDE.md\" \"docs/store/*.md\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css,html}\" \"README.md\" \"README.ja.md\" \"CLAUDE.md\" \"docs/store/*.md\"",
     "preview": "vite preview",
