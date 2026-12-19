@@ -39,6 +39,7 @@ describe('lookupExistingFile', () => {
     getFile: ReturnType<typeof vi.fn>;
     listFiles: ReturnType<typeof vi.fn>;
     listEntries: ReturnType<typeof vi.fn>;
+    findNotesByFrontmatterId: ReturnType<typeof vi.fn>;
   };
   let testNote: ObsidianNote;
 
@@ -47,6 +48,8 @@ describe('lookupExistingFile', () => {
       getFile: vi.fn(),
       listFiles: vi.fn(),
       listEntries: vi.fn(),
+      // Default: the search finds nothing, so lookups fall back to the scan.
+      findNotesByFrontmatterId: vi.fn().mockResolvedValue([]),
     };
 
     testNote = createTestNote({
@@ -454,6 +457,160 @@ describe('lookupExistingFile', () => {
     expect(result.directProbe).toEqual({ state: 'empty' });
   });
 
+  // ----- title-date: frontmatter-id search before the scan (issue #561) -----
+  // The scan reads files in name order and stops at SCAN_MAX_REQUESTS, so a
+  // note sorted behind ~200 others was never reached and every day forked a
+  // new file. The server-side search finds it in one request.
+
+  describe('title-date search (issue #561)', () => {
+    const OURS = '---\nid: claude_abc-def-123\n---\nBody';
+    const dateNote = () =>
+      createTestNote({
+        fileName: 'zz-chat-2026-07-10.md',
+        frontmatter: createTestFrontmatter({ id: 'claude_abc-def-123' }),
+      });
+    const crowd = (n: number) =>
+      Array.from({ length: n }, (_, i) => `note-${String(i).padStart(4, '0')}-2026-07-01.md`);
+
+    it('finds a note sorted behind more files than the scan budget allows', async () => {
+      mockClient.findNotesByFrontmatterId.mockResolvedValue(['AI/claude/zz-chat-2026-07-03.md']);
+      mockClient.listFiles.mockResolvedValue([...crowd(250), 'zz-chat-2026-07-03.md']);
+      mockClient.getFile.mockImplementation(async (p: string) =>
+        p === 'AI/claude/zz-chat-2026-07-03.md' ? OURS : null
+      );
+
+      const result = await lookupExistingFile(
+        mockClient as never,
+        'AI/claude/zz-chat-2026-07-10.md',
+        'AI/claude',
+        dateNote(),
+        { filenameScheme: 'title-date' }
+      );
+
+      expect(result.found).toBe(true);
+      expect(result.matchType).toBe('id-search');
+      expect(result.path).toBe('AI/claude/zz-chat-2026-07-03.md');
+      expect(mockClient.findNotesByFrontmatterId).toHaveBeenCalledWith('claude_abc-def-123');
+      expect(mockClient.listFiles).not.toHaveBeenCalled();
+    });
+
+    it('verifies the frontmatter id itself and skips a search hit that is not ours', async () => {
+      mockClient.findNotesByFrontmatterId.mockResolvedValue([
+        'AI/claude/a-stale-2026-07-01.md',
+        'AI/claude/zz-chat-2026-07-03.md',
+      ]);
+      mockClient.getFile.mockImplementation(async (p: string) => {
+        if (p === 'AI/claude/a-stale-2026-07-01.md') return '---\nid: claude_other\n---\nX';
+        if (p === 'AI/claude/zz-chat-2026-07-03.md') return OURS;
+        return null;
+      });
+
+      const result = await lookupExistingFile(
+        mockClient as never,
+        'AI/claude/zz-chat-2026-07-10.md',
+        'AI/claude',
+        dateNote(),
+        { filenameScheme: 'title-date' }
+      );
+
+      expect(result.path).toBe('AI/claude/zz-chat-2026-07-03.md');
+      expect(result.matchType).toBe('id-search');
+    });
+
+    it('ignores search hits outside the folder the scan would cover', async () => {
+      mockClient.findNotesByFrontmatterId.mockResolvedValue([
+        'Archive/zz-chat-2026-07-03.md', // elsewhere in the vault
+        'AI/claude/sub/zz-chat-2026-07-03.md', // flat scan covers direct children only
+      ]);
+      mockClient.listFiles.mockResolvedValue([]);
+      mockClient.getFile.mockResolvedValue(OURS);
+
+      const result = await lookupExistingFile(
+        mockClient as never,
+        'AI/claude/zz-chat-2026-07-10.md',
+        'AI/claude',
+        dateNote(),
+        { filenameScheme: 'title-date' }
+      );
+
+      // Only the direct-path GET ran; neither out-of-scope hit was read.
+      expect(mockClient.getFile).toHaveBeenCalledTimes(1);
+      expect(result.matchType).not.toBe('id-search');
+    });
+
+    it('accepts hits in subfolders of the search base for date-templated paths', async () => {
+      mockClient.findNotesByFrontmatterId.mockResolvedValue([
+        'AI/claude/2026/06/zz-chat-2026-06-28.md',
+      ]);
+      mockClient.getFile.mockImplementation(async (p: string) =>
+        p === 'AI/claude/2026/06/zz-chat-2026-06-28.md' ? OURS : null
+      );
+
+      const result = await lookupExistingFile(
+        mockClient as never,
+        'AI/claude/2026/07/zz-chat-2026-07-10.md',
+        'AI/claude/2026/07',
+        dateNote(),
+        { searchBasePath: 'AI/claude', filenameScheme: 'title-date' }
+      );
+
+      expect(result.matchType).toBe('id-search');
+      expect(result.path).toBe('AI/claude/2026/06/zz-chat-2026-06-28.md');
+      expect(mockClient.listEntries).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the directory scan when the search fails', async () => {
+      mockClient.findNotesByFrontmatterId.mockRejectedValue(new Error('400 Bad Request'));
+      mockClient.listFiles.mockResolvedValue(['zz-chat-2026-07-03.md']);
+      mockClient.getFile.mockImplementation(async (p: string) =>
+        p === 'AI/claude/zz-chat-2026-07-03.md' ? OURS : null
+      );
+
+      const result = await lookupExistingFile(
+        mockClient as never,
+        'AI/claude/zz-chat-2026-07-10.md',
+        'AI/claude',
+        dateNote(),
+        { filenameScheme: 'title-date' }
+      );
+
+      expect(result.found).toBe(true);
+      expect(result.matchType).toBe('id-scan');
+    });
+
+    it('falls back to the directory scan when the search returns nothing (index not caught up)', async () => {
+      mockClient.findNotesByFrontmatterId.mockResolvedValue([]);
+      mockClient.listFiles.mockResolvedValue(['zz-chat-2026-07-03.md']);
+      mockClient.getFile.mockImplementation(async (p: string) =>
+        p === 'AI/claude/zz-chat-2026-07-03.md' ? OURS : null
+      );
+
+      const result = await lookupExistingFile(
+        mockClient as never,
+        'AI/claude/zz-chat-2026-07-10.md',
+        'AI/claude',
+        dateNote(),
+        { filenameScheme: 'title-date' }
+      );
+
+      expect(result.matchType).toBe('id-scan');
+    });
+
+    it('does not search for title-id notes (the id suffix already narrows the scan)', async () => {
+      mockClient.getFile.mockResolvedValueOnce(null);
+      mockClient.listFiles.mockResolvedValue([]);
+
+      await lookupExistingFile(
+        mockClient as never,
+        'AI/claude/my-chat-abc12345.md',
+        'AI/claude',
+        testNote
+      );
+
+      expect(mockClient.findNotesByFrontmatterId).not.toHaveBeenCalled();
+    });
+  });
+
   it('stops scanning once the request budget is exhausted', async () => {
     const dateNote = createTestNote({
       fileName: 'my-chat-2026-07-10.md',
@@ -801,9 +958,8 @@ describe('buildAppendContent', () => {
     // Header for the new question must be carried into the appended tail
     expect(result!.tail).toContain('## New question');
     // Existing header should not be duplicated
-    const headerCount = (
-      `${result!.existingBody}\n${result!.tail}`.match(/^## Hello$/gm) ?? []
-    ).length;
+    const headerCount = (`${result!.existingBody}\n${result!.tail}`.match(/^## Hello$/gm) ?? [])
+      .length;
     expect(headerCount).toBe(1);
     // Existing content preserved
     expect(result!.existingBody).toContain('> Hello');
