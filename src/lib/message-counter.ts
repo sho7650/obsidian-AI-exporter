@@ -131,3 +131,18 @@ export function extractTailMessages(fullBody: string, skipCount: number): string
 
   return lines.slice(tailStartLine).join('\n');
 }
+
+/**
+ * Split a note body into its messages, one array of lines per message, from
+ * each message start up to the next. Text before the first start is not a
+ * message and is left out.
+ *
+ * Reads the same starts as {@link countExistingMessages}, so message `i` here
+ * is the message that count and {@link extractTailMessages} call `i`
+ * (issue #528).
+ */
+export function splitMessages(body: string): readonly (readonly string[])[] {
+  const lines = body.split('\n');
+  const starts = scanMessageStarts(lines);
+  return starts.map((start, i) => lines.slice(start, starts[i + 1] ?? lines.length));
+}
