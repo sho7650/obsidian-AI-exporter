@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.23](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.22...v2.14.23) (2026-12-20)
+
+
+### Bug Fixes
+
+* find title-date notes for append mode by frontmatter id search ([#670](https://github.com/sho7650/obsidian-AI-exporter/issues/670)) ([1364f43](https://github.com/sho7650/obsidian-AI-exporter/commit/1364f43e278491c638b41312d846efbe658c0c8b)), closes [#561](https://github.com/sho7650/obsidian-AI-exporter/issues/561)
+
 ## [2.14.22](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.21...v2.14.22) (2026-12-19)
 
 
