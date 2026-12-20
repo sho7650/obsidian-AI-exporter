@@ -742,27 +742,17 @@ describe('buildAppendContent', () => {
     expect(result).toBeNull();
   });
 
-  it('returns null when new message count is not greater than existing', () => {
+  it('returns null when the note already holds every extracted message', () => {
     const existing = [
       '---',
       'id: claude_test',
       'message_count: 4',
       'modified: "2026-01-01"',
       '---',
-      '> [!QUESTION] User',
-      '> Q1',
-      '',
-      '> [!NOTE] Claude',
-      '> A1',
-      '',
-      '> [!QUESTION] User',
-      '> Q2',
-      '',
-      '> [!NOTE] Claude',
-      '> A2',
+      testNote.body,
     ].join('\n');
 
-    // Note has 4 messages, existing has 4 → no new messages
+    // Note has 4 messages, existing has the same 4 → no new messages
     const result = buildAppendContent(existing, testNote, testSettings);
     expect(result).toBeNull();
   });
@@ -1091,5 +1081,75 @@ describe('buildAppendContent — frontmatter tags stay as the user left them (is
     expect(result!.frontmatter).not.toContain('ai/chat');
     expect(result!.frontmatter).toContain('message_count: 4');
     expect(result!.tail).toContain('Second answer');
+  });
+});
+
+// ========== buildAppendContent: content anchor (issue #528) ==========
+
+describe('buildAppendContent appends by content, not by count (issue #528)', () => {
+  const msg = (key: string): string =>
+    key.startsWith('Q') ? `> [!QUESTION] User\n> ${key} text` : `> [!NOTE] Gemini\n> ${key} text`;
+  const body = (keys: readonly string[]): string => keys.map(msg).join('\n\n');
+  const existing = (keys: readonly string[]): string =>
+    ['---', 'id: gemini_abc', `message_count: ${keys.length}`, '---', body(keys)].join('\n');
+  const noteOf = (keys: readonly string[]): ObsidianNote =>
+    createTestNote({
+      frontmatter: createTestFrontmatter({ id: 'gemini_abc', message_count: keys.length }),
+      body: body(keys),
+    });
+
+  it('appends only what follows a note that held a later window', () => {
+    const result = buildAppendContent(
+      existing(['Q2', 'A2']),
+      noteOf(['Q1', 'A1', 'Q2', 'A2', 'Q3']),
+      createTestSettings()
+    );
+
+    expect(result).toMatchObject({ messagesAppended: 1, tail: msg('Q3') });
+  });
+
+  it('appends only what follows after the user removed a message', () => {
+    const result = buildAppendContent(
+      existing(['Q1', 'Q2', 'A2', 'Q3', 'A3']),
+      noteOf(['Q1', 'A1', 'Q2', 'A2', 'Q3', 'A3', 'Q4']),
+      createTestSettings()
+    );
+
+    expect(result).toMatchObject({ messagesAppended: 1, tail: msg('Q4') });
+  });
+
+  it('records the conversation total in message_count', () => {
+    const result = buildAppendContent(
+      existing(['Q2', 'A2']),
+      noteOf(['Q1', 'A1', 'Q2', 'A2', 'Q3']),
+      createTestSettings()
+    );
+
+    expect(result).not.toHaveProperty('mismatch');
+    expect((result as { frontmatter: string }).frontmatter).toContain('message_count: 5');
+  });
+
+  it('returns null when the note already ends with the last message', () => {
+    const result = buildAppendContent(
+      existing(['A1', 'Q2']),
+      noteOf(['Q1', 'A1', 'Q2']),
+      createTestSettings()
+    );
+
+    expect(result).toBeNull();
+  });
+
+  it('reports a mismatch instead of guessing when the note does not match', () => {
+    const edited = existing(['Q1', 'A1']).replace('A1 text', 'rewritten by hand');
+    const result = buildAppendContent(edited, noteOf(['Q1', 'A1', 'Q2']), createTestSettings());
+
+    expect(result).toEqual({
+      mismatch: true,
+      reason: 'not-found',
+      existingMessages: 2,
+      extractedMessages: 3,
+      anchorSize: 2,
+      matches: 0,
+    });
   });
 });

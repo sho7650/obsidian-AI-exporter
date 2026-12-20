@@ -12,6 +12,7 @@ import { parseFrontmatter, updateFrontmatter, type LineEnding } from './frontmat
 import { classifyNoteProbe, isSameConversation, type NoteProbe } from './note-identity';
 import { countExistingMessages, extractTailMessages, unterminatedFence } from './message-counter';
 import { formatDateWithTimezone } from './date-utils';
+import { findAppendAnchor } from './append-anchor';
 import { getErrorMessage } from './error-utils';
 
 /**
@@ -51,6 +52,24 @@ interface FileLookupResult {
   missReason?: LookupMissReason;
   /** What the direct-path GET saw. Absent when a memo hit short-circuited it. */
   directProbe?: NoteProbe;
+}
+
+/**
+ * The note's messages could not be placed in the extraction, so which
+ * messages are new is unknown and nothing should be written (issue #528,
+ * ADR-050). The counts are for the diagnostic log.
+ */
+export interface AppendMismatch {
+  readonly mismatch: true;
+  readonly reason: 'not-found' | 'ambiguous';
+  /** Messages in the existing note. */
+  readonly existingMessages: number;
+  /** Messages in the extraction. */
+  readonly extractedMessages: number;
+  /** How many of the note's last messages were searched for. */
+  readonly anchorSize: number;
+  /** How many places they matched. */
+  readonly matches: number;
 }
 
 /**
@@ -462,13 +481,15 @@ function logUnterminatedFence(body: string, note: ObsidianNote, countedMessages:
 
 /**
  * Build appended file content.
- * Returns null if no new messages to append or cannot parse existing content.
+ * Returns null if there is nothing new to append or the existing content
+ * cannot be parsed, and an {@link AppendMismatch} if the note cannot be placed
+ * in the extraction.
  */
 export function buildAppendContent(
   existingContent: string,
   note: ObsidianNote,
   settings: ExtensionSettings
-): AppendResult | null {
+): AppendResult | AppendMismatch | null {
   // 1. Parse existing frontmatter
   const parsed = parseFrontmatter(existingContent);
   if (!parsed) return null;
@@ -480,20 +501,35 @@ export function buildAppendContent(
 
   if (existingCount === 0) return null; // Cannot detect message boundaries
 
-  // 3. Compare counts
-  const newTotal = note.frontmatter.message_count;
-  if (newTotal <= existingCount) return null; // No new messages
+  // 3. Find where the note ends in the extraction, by content (issue #528).
+  // Appending past the note's message count is right only when the note is an
+  // exact prefix of the extraction; anything else re-appended old messages.
+  // note.body is exactly what generateNoteContent would embed after the
+  // frontmatter, so its messages are the extraction's.
+  const anchor = findAppendAnchor(parsed.body, note.body);
+  const extractedCount = countExistingMessages(note.body);
+  if (anchor.kind === 'mismatch') {
+    return {
+      mismatch: true,
+      reason: anchor.reason,
+      existingMessages: existingCount,
+      extractedMessages: extractedCount,
+      anchorSize: anchor.anchorSize,
+      matches: anchor.matches,
+    };
+  }
 
-  // 4. Extract tail messages from the new formatted body
-  // (note.body is exactly what generateNoteContent would embed after the frontmatter)
-  const newMessages = extractTailMessages(note.body, existingCount);
-  if (!newMessages) return null;
+  // 4. Extract the messages after the anchor from the new formatted body
+  const newMessages = extractTailMessages(note.body, anchor.skip);
+  if (!newMessages) return null; // No new messages
 
-  // 5. Update frontmatter fields
+  // 5. Update frontmatter fields. message_count stays the conversation's
+  // total, as before: the truncation guard compares a later capture with it
+  // (ADR-033).
   const timezone = settings.templateOptions.timezone ?? 'UTC';
   const updatedRaw = updateFrontmatter(parsed.raw, {
     modified: formatDateWithTimezone(new Date(), timezone),
-    message_count: newTotal,
+    message_count: note.frontmatter.message_count,
   });
 
   // 6. Hand back updated frontmatter, existing body and new messages; the
@@ -508,7 +544,7 @@ export function buildAppendContent(
     frontmatter: updatedRaw,
     existingBody: parsed.body,
     tail: newMessages,
-    messagesAppended: newTotal - existingCount,
+    messagesAppended: extractedCount - anchor.skip,
     eol: parsed.eol,
   };
 }

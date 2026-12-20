@@ -2287,6 +2287,34 @@ describe('background/index', () => {
       expect(response.messagesAppended).toBe(0);
     });
 
+    it('refuses to append, and writes nothing, when the note does not match (issue #528)', async () => {
+      // The user rewrote the answer in Obsidian, so the note's messages cannot
+      // be found in the conversation. Appending by count would re-append or
+      // drop messages; overwriting would discard the edit.
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+      mockGetSettings = vi.fn(() => Promise.resolve(appendSettings));
+      mockClient.getFile.mockResolvedValueOnce(
+        existingContent.replace('> Hi there!', '> Rewritten by hand')
+      );
+      mockClient.putFile.mockResolvedValue(undefined);
+
+      const sendResponse = vi.fn();
+      capturedListener(
+        { action: 'saveToOutputs', outputs: ['obsidian'], data: appendNote },
+        validSender as chrome.runtime.MessageSender,
+        sendResponse
+      );
+
+      await vi.waitFor(() => expect(sendResponse).toHaveBeenCalled());
+      const response = sendResponse.mock.calls[0][0];
+      expect(response.allSuccessful).toBe(false);
+      expect(JSON.stringify(response)).toContain('Turn off append mode for this save');
+      expect(mockClient.putFile).not.toHaveBeenCalled();
+      const call = info.mock.calls.find(c => String(c[0]).includes('does not match'));
+      expect(call?.[1]).toMatchObject({ id: 'claude_abc-def', reason: 'not-found' });
+      info.mockRestore();
+    });
+
     it('does not re-append the tail of a note whose callouts were flattened (issue #406)', async () => {
       // The note we saved last time had one oversized callout, so the Obsidian
       // save path wrote it as `**Claude:**` plain text. Nothing has changed in
@@ -2644,7 +2672,6 @@ describe('background/index', () => {
       expect(mockClient.putFile).toHaveBeenCalled();
     });
   });
-
 });
 
 describe('background/index migrateSettings failure', () => {
