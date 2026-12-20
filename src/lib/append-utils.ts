@@ -13,6 +13,7 @@ import { classifyNoteProbe, isSameConversation, type NoteProbe } from './note-id
 import { countExistingMessages, extractTailMessages, unterminatedFence } from './message-counter';
 import { formatDateWithTimezone } from './date-utils';
 import { findAppendAnchor } from './append-anchor';
+import { getErrorMessage } from './error-utils';
 
 /**
  * Why a lookup failed to find the conversation's existing note (issue #365).
@@ -46,7 +47,7 @@ interface FileLookupResult {
   found: boolean;
   path: string;
   content: string;
-  matchType: 'direct' | 'memo' | 'id-scan' | 'none';
+  matchType: 'direct' | 'memo' | 'id-search' | 'id-scan' | 'none';
   /** Only on a miss: which negative occurred (issue #365). */
   missReason?: LookupMissReason;
   /** What the direct-path GET saw. Absent when a memo hit short-circuited it. */
@@ -236,6 +237,62 @@ async function readCandidate(
 }
 
 /**
+ * True when `path` lies where the directory scan would look: a direct child of
+ * `base` for the flat scan, or at most {@link RECURSIVE_SCAN_MAX_DEPTH} folders
+ * below it for the recursive one. The search covers the whole vault, and an
+ * append must not adopt a copy the user filed elsewhere.
+ */
+function isInScanScope(path: string, base: string, recursive: boolean): boolean {
+  const prefix = base ? `${base}/` : '';
+  if (!path.startsWith(prefix)) return false;
+  const depth = path.slice(prefix.length).split('/').length - 1;
+  return recursive ? depth <= RECURSIVE_SCAN_MAX_DEPTH : depth === 0;
+}
+
+/**
+ * Step 2a of {@link lookupExistingFile} for `title-date` names: ask the server
+ * for notes with our frontmatter id instead of reading every file in name
+ * order. The scan stops at {@link SCAN_MAX_REQUESTS}, so a note sorted behind
+ * ~200 others was never reached and each new day forked a file (issue #561,
+ * ADR-049). Each hit is still read and its id verified, as in the scan.
+ *
+ * Returns null whenever the search cannot decide — another scheme, a scope
+ * where no scan would run, an error (e.g. an older plugin), no hit, or no hit
+ * inside the scan's scope — so the caller falls back to the scan; the metadata
+ * cache behind the search can lag a new file.
+ */
+async function searchById(
+  client: ObsidianApiClient,
+  expectedId: string,
+  scheme: FilenameScheme,
+  scope: { base: string; recursive: boolean; skipPath: string; budget: ScanBudget }
+): Promise<FileLookupResult | null> {
+  const { base, recursive, skipPath, budget } = scope;
+  // `title-id` names already narrow the scan by suffix; and the search mirrors
+  // the scan's scope, so it runs only where a scan would.
+  if (scheme !== 'title-date' || (!recursive && !base)) return null;
+  if (!budget.spend()) return null;
+  let paths: string[];
+  try {
+    paths = await client.findNotesByFrontmatterId(expectedId);
+  } catch (error) {
+    console.info('[G2O] Append search failed; falling back to the directory scan', {
+      id: expectedId,
+      error: getErrorMessage(error),
+    });
+    return null;
+  }
+
+  for (const path of paths) {
+    if (budget.exhausted) break;
+    if (path === skipPath || !isInScanScope(path, base, recursive)) continue;
+    const hit = await readCandidate(client, path, expectedId, budget);
+    if (hit) return { ...hit, matchType: 'id-search' };
+  }
+  return null;
+}
+
+/**
  * Step 0 of {@link lookupExistingFile}: try the caller-memoized path.
  * The id is re-verified because the memo may be stale.
  */
@@ -256,6 +313,8 @@ async function tryHintPath(
  *
  * Strategy (ordered by cost):
  * 1. Direct path: GET fullPath → verify frontmatter ID
+ * 2. `title-date` only: frontmatter-id search ({@link searchById}); falls
+ *    through to the scan when it cannot decide (issue #561)
  * 2a. ID scan (flat): listFiles(resolvedPath) → filter by ID suffix → verify frontmatter ID
  * 2b. ID scan (recursive): when {@link searchBasePath} differs from resolvedPath
  *     (i.e. the vault-path template contains date variables), walk subdirectories
@@ -304,6 +363,14 @@ export async function lookupExistingFile(
 
   const budget = createScanBudget(SCAN_MAX_REQUESTS);
   const useRecursive = searchBasePath !== resolvedPath && searchBasePath !== '';
+
+  const searchHit = await searchById(client, expectedId, filenameScheme, {
+    base: useRecursive ? searchBasePath : resolvedPath,
+    recursive: useRecursive,
+    skipPath: fullPath,
+    budget,
+  });
+  if (searchHit) return { ...searchHit, directProbe };
 
   const scan = useRecursive
     ? await recursiveIdScan(client, searchBasePath, matches, expectedId, fullPath, budget)

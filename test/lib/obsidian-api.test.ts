@@ -454,6 +454,60 @@ describe('ObsidianApiClient', () => {
     });
   });
 
+  // Issue #561: a `title-date` note carries no id in its file name, so append
+  // mode asks the server for it by frontmatter id instead of reading every file.
+  describe('findNotesByFrontmatterId', () => {
+    it('POSTs a JsonLogic query on frontmatter.id and returns the matching paths', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve([
+            { filename: 'AI/gemini/b-chat-2026-07-03.md', result: true },
+            { filename: 'AI/gemini/a-chat-2026-07-01.md', result: true },
+          ]),
+      });
+
+      const paths = await client.findNotesByFrontmatterId('gemini_abc123');
+
+      expect(paths).toEqual(['AI/gemini/a-chat-2026-07-01.md', 'AI/gemini/b-chat-2026-07-03.md']);
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://127.0.0.1:27123/search/',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            'Content-Type': 'application/vnd.olrapi.jsonlogic+json',
+          }),
+          body: JSON.stringify({ '==': [{ var: 'frontmatter.id' }, 'gemini_abc123'] }),
+        })
+      );
+    });
+
+    it('drops malformed result entries', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve([{ filename: 'AI/gemini/ok.md' }, { filename: 42 }, null, 'x']),
+      });
+
+      expect(await client.findNotesByFrontmatterId('gemini_abc123')).toEqual(['AI/gemini/ok.md']);
+    });
+
+    it('returns an empty list when the body is not an array', async () => {
+      mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) });
+
+      expect(await client.findNotesByFrontmatterId('gemini_abc123')).toEqual([]);
+    });
+
+    it('throws on a non-2xx response so the caller can fall back', async () => {
+      mockFetch.mockResolvedValue({ ok: false, status: 400, statusText: 'Bad Request' });
+
+      await expect(client.findNotesByFrontmatterId('gemini_abc123')).rejects.toMatchObject({
+        status: 400,
+      });
+    });
+  });
+
   describe('AbortSignal.timeout fallback', () => {
     it('uses fallback when AbortSignal.timeout is not available', async () => {
       // Save original AbortSignal.timeout
