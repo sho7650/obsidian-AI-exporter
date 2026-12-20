@@ -311,6 +311,46 @@ export class ObsidianApiClient {
   }
 
   /**
+   * Find notes whose frontmatter `id` equals `id`, anywhere in the vault.
+   *
+   * Uses `POST /search/` with a JsonLogic query (Local REST API 1.2.0+). The
+   * server evaluates it against Obsidian's metadata cache, so one request
+   * replaces reading files one by one — the only way to find a `title-date`
+   * note, whose file name carries no id (issue #561, ADR-049). The cache can
+   * lag a file written moments ago, so an empty result is not proof of absence.
+   *
+   * @param id - The conversation id (`frontmatter.id`) to look for
+   * @returns Matching vault paths, sorted; malformed result entries are dropped
+   * @throws ObsidianApiError on a non-2xx response (e.g. an older plugin)
+   */
+  async findNotesByFrontmatterId(id: string): Promise<string[]> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/search/`, {
+      method: 'POST',
+      headers: {
+        ...this.getHeaders(),
+        'Content-Type': 'application/vnd.olrapi.jsonlogic+json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ '==': [{ var: 'frontmatter.id' }, id] }),
+    });
+
+    if (!response.ok) {
+      throw this.createError(response.status, `Failed to search notes: ${response.statusText}`);
+    }
+
+    const data: unknown = await response.json();
+    if (!Array.isArray(data)) return [];
+    return data
+      .map(item =>
+        item !== null && typeof item === 'object'
+          ? (item as Record<string, unknown>).filename
+          : undefined
+      )
+      .filter((f): f is string => typeof f === 'string')
+      .sort();
+  }
+
+  /**
    * Create an API error
    */
   private createError(status: number, message: string): ObsidianApiError {
