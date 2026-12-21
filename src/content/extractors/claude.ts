@@ -36,6 +36,15 @@ const ANSWER_CHROME_SELECTOR = 'h2.sr-only, [data-testid="message-actions"]';
 const STEP_ROW_SELECTOR = '[data-cds="TurnStatus"]';
 
 /**
+ * A code block's page chrome: the Copy button, whose icon is the private-use
+ * glyph U+E056 and leaked into notes, and the language label above the code.
+ * The language already reaches the fence from `code.language-*`, so the label
+ * only repeats it (issue #538). Private for the same reason as
+ * ANSWER_CHROME_SELECTOR: it is only stripped.
+ */
+const CODE_BLOCK_CHROME_SELECTOR = '[data-testid="code-block-copy"], [data-chrome]';
+
+/**
  * Claude conversation and Deep Research extractor
  *
  * Implements IConversationExtractor interface
@@ -351,9 +360,21 @@ export class ClaudeExtractor extends BaseExtractor {
 
     // No markdown section anywhere: fall back to the whole response element,
     // minus the page chrome that the 2026-10 answer element also wraps.
-    const answer = element.cloneNode(true) as Element;
-    answer.querySelectorAll(ANSWER_CHROME_SELECTOR).forEach(chrome => chrome.remove());
-    return sanitizeHtml(answer.innerHTML);
+    return this.sanitizeWithoutChrome(
+      element,
+      `${ANSWER_CHROME_SELECTOR}, ${CODE_BLOCK_CHROME_SELECTOR}`
+    );
+  }
+
+  /**
+   * Sanitize a copy of `element` with its page chrome removed. The chrome is
+   * found by `data-*` attributes, which sanitizing strips, so it has to go
+   * first; the copy keeps the page itself untouched.
+   */
+  private sanitizeWithoutChrome(element: Element, chromeSelector: string): string {
+    const copy = element.cloneNode(true) as Element;
+    copy.querySelectorAll(chromeSelector).forEach(chrome => chrome.remove());
+    return sanitizeHtml(copy.innerHTML);
   }
 
   /**
@@ -377,7 +398,7 @@ export class ClaudeExtractor extends BaseExtractor {
       // wrapper and the node inside it; emitting both would repeat the shared
       // text, so keep only the outermost match.
       if (sections.some(other => other !== section && other.contains(section))) continue;
-      const html = sanitizeHtml(section.innerHTML);
+      const html = this.sanitizeWithoutChrome(section, CODE_BLOCK_CHROME_SELECTOR);
       if (html.trim()) parts.push(html);
     }
 
