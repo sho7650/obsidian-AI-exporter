@@ -16,7 +16,9 @@ import {
   createClaudePageWithThinkingStatus,
   createClaudePageWithMultiStatusResponse,
 } from '../fixtures/dom-helpers';
+import { createClaudeHubPage } from '../fixtures/claude-hub-dom';
 import { conversationToNote } from '../../src/content/markdown';
+import { htmlToMarkdown } from '../../src/content/markdown-rules';
 import { DEFAULT_TEMPLATE_OPTIONS } from '../../src/lib/settings-schema';
 
 describe('ClaudeExtractor', () => {
@@ -1349,6 +1351,80 @@ console.log(x);</code></pre>
       const assistantMsg = result.data?.messages.find(m => m.role === 'assistant');
       expect(assistantMsg?.content).toContain('print("hello")');
       expect(assistantMsg?.content).toContain('console.log("hello")');
+    });
+  });
+
+  // ========== Code block chrome (issue #538) ==========
+  //
+  // Claude wraps each code block in a group that also holds a Copy button, whose
+  // icon is the private-use glyph U+E056, and a language label above the code.
+  // Reduced from the live answer captured on 2026-12-21; the code is made up.
+  describe('code block chrome (issue #538)', () => {
+    const COPY_ICON = '\uE056';
+
+    function claudeCodeBlock(lang: string, code: string): string {
+      return `
+        <div data-not-prose="">
+          <div role="group" tabindex="0" dir="ltr" class="_4650p group/copy" aria-label="${lang} code">
+            <div class="_4650b1">
+              <button type="button" class="shell-button select-none" data-cds="Button" data-tip="Copy" aria-label="Copy to clipboard" data-testid="code-block-copy"><span data-cds="Icon" data-cds-copy="" aria-hidden="true">${COPY_ICON}</span></button>
+              <span role="status" class="sr-only"></span>
+            </div>
+            <div class="_4650p8" data-chrome="">${lang}</div>
+            <div class="_46504q"><pre class="code-block__code _4650d"><span data-copy-unwrap="" style="display: contents;"><code class="language-${lang}" data-highlight="final">${code}</code></span></pre></div>
+          </div>
+        </div>`;
+    }
+
+    const ANSWER_HTML = `<p>Run this first:</p>${claudeCodeBlock('bash', 'echo hello')}<p>Then check the output.</p>`;
+
+    async function answerMarkdown(): Promise<string> {
+      const result = await extractor.extract();
+      expect(result.success).toBe(true);
+      const answer = result.data?.messages.find(m => m.role === 'assistant');
+      expect(answer).toBeDefined();
+      return htmlToMarkdown(answer?.content ?? '');
+    }
+
+    function expectCleanCodeBlock(markdown: string): void {
+      expect(markdown).not.toContain(COPY_ICON);
+      expect(markdown.split('\n').map(line => line.trim())).not.toContain('bash');
+      expect(markdown).toContain('```bash\necho hello\n```');
+      expect(markdown).toContain('Run this first:');
+      expect(markdown).toContain('Then check the output.');
+    }
+
+    it('leaves the Copy button and the language label out of an answer', async () => {
+      createClaudeHubPage('code-538', [
+        { role: 'user', text: 'How do I print hello?' },
+        { role: 'assistant', parts: [{ kind: 'text', html: ANSWER_HTML }] },
+      ]);
+
+      expectCleanCodeBlock(await answerMarkdown());
+    });
+
+    it('leaves them out of an answer without a markdown section too', async () => {
+      createClaudeHubPage('code-538', [
+        { role: 'user', text: 'How do I print hello?' },
+        { role: 'assistant', parts: [] },
+      ]);
+      const body = document.querySelector('[data-testid="assistant-message"] > .gap-5');
+      expect(body).not.toBeNull();
+      body!.innerHTML = ANSWER_HTML;
+
+      expectCleanCodeBlock(await answerMarkdown());
+    });
+
+    it('does not change the page', async () => {
+      createClaudeHubPage('code-538', [
+        { role: 'user', text: 'How do I print hello?' },
+        { role: 'assistant', parts: [{ kind: 'text', html: ANSWER_HTML }] },
+      ]);
+
+      await extractor.extract();
+
+      expect(document.querySelector('[data-testid="code-block-copy"]')).not.toBeNull();
+      expect(document.querySelector('[data-chrome]')?.textContent).toBe('bash');
     });
   });
 
