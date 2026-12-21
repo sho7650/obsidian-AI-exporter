@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.27](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.26...v2.14.27) (2026-12-21)
+
+
+### Bug Fixes
+
+* keep claude code block copy icon and language label out of notes ([#678](https://github.com/sho7650/obsidian-AI-exporter/issues/678)) ([0606dbb](https://github.com/sho7650/obsidian-AI-exporter/commit/0606dbbed0c037bea1732e715fc30b19e47e1ab1)), closes [#538](https://github.com/sho7650/obsidian-AI-exporter/issues/538)
+
 ## [2.14.26](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.25...v2.14.26) (2026-12-21)
 
 
