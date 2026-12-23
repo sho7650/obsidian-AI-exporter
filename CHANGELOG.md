@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.28](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.27...v2.14.28) (2026-12-23)
+
+
+### Miscellaneous
+
+* update nixpkgs in flake.lock ([#680](https://github.com/sho7650/obsidian-AI-exporter/issues/680)) ([03d5ce9](https://github.com/sho7650/obsidian-AI-exporter/commit/03d5ce9c039477cc6f0a2d7ce1a3905a0d697af5))
+
 ## [2.14.27](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.26...v2.14.27) (2026-12-21)
 
 
