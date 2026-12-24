@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
   injectSyncButton,
+  keepSyncButtonMounted,
   setButtonLoading,
   applySyncButtonAppearance,
   showToast,
@@ -37,7 +38,7 @@ describe('ui', () => {
     });
 
     it('injects styles into document head', async () => {
-      // Reset the module to clear the styleInjected flag
+      // Reset the module to clear the injected style reference
       vi.resetModules();
       const { injectSyncButton: freshInjectSyncButton } = await import(
         '../../src/content/ui'
@@ -102,7 +103,7 @@ describe('ui', () => {
     });
 
     it('only injects styles once', async () => {
-      // Reset the module to clear the styleInjected flag
+      // Reset the module to clear the injected style reference
       vi.resetModules();
       const { injectSyncButton: freshInjectSyncButton } = await import(
         '../../src/content/ui'
@@ -176,6 +177,52 @@ describe('ui', () => {
 
     it('does nothing when the button does not exist', () => {
       expect(() => applySyncButtonAppearance(look(false))).not.toThrow();
+    });
+  });
+
+  describe('keepSyncButtonMounted', () => {
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    let stop: () => void = () => {};
+    afterEach(() => stop());
+
+    it('restores the same button and styles after the page is re-rendered', async () => {
+      const onClick = vi.fn();
+      const button = injectSyncButton(onClick);
+      applySyncButtonAppearance({ labelVisible: false, sizePx: 32, offsetPx: 20 });
+      stop = keepSyncButtonMounted();
+
+      document.head.innerHTML = '';
+      document.body.innerHTML = '<main></main>';
+      await settle();
+
+      expect(document.getElementById('g2o-sync-button')).toBe(button);
+      expect(document.getElementById('g2o-styles')).not.toBeNull();
+      expect(document.getElementById('g2o-appearance')).not.toBeNull();
+      button.click();
+      expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('follows a replaced body', async () => {
+      const button = injectSyncButton(vi.fn());
+      stop = keepSyncButtonMounted();
+      for (let i = 0; i < 2; i++) {
+        document.body.replaceWith(document.createElement('body'));
+        await settle();
+        expect(button.isConnected).toBe(true);
+      }
+    });
+
+    it('gives up when the page keeps removing it', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      injectSyncButton(vi.fn());
+      stop = keepSyncButtonMounted();
+      for (let i = 0; i < 25; i++) {
+        document.getElementById('g2o-sync-anchor')?.remove();
+        await settle();
+      }
+      expect(document.getElementById('g2o-sync-anchor')).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
     });
   });
 
@@ -349,7 +396,7 @@ describe('ui', () => {
     });
 
     it('injects styles if not already injected', async () => {
-      // Reset the module to clear the styleInjected flag
+      // Reset the module to clear the injected style reference
       vi.resetModules();
       const { showToast: freshShowToast } = await import('../../src/content/ui');
 

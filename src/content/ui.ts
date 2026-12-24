@@ -306,20 +306,20 @@ const STYLES = `
   #g2o-sync-detail .g2o-detail-dismiss:hover { background: #f3f4f6; }
 `;
 
-let styleInjected = false;
+let styleElement: HTMLStyleElement | null = null;
 let currentToast: HTMLDivElement | null = null;
 
 /**
  * Inject CSS styles into the page
  */
 function injectStyles(): void {
-  if (styleInjected) return;
+  if (styleElement?.isConnected) return;
 
   const style = document.createElement('style');
   style.id = 'g2o-styles';
   style.textContent = STYLES;
   document.head.appendChild(style);
-  styleInjected = true;
+  styleElement = style;
 }
 
 /**
@@ -373,6 +373,55 @@ export function injectSyncButton(onClick: () => void): HTMLButtonElement {
   anchor.prepend(button);
 
   return button;
+}
+
+/** Stop restoring after this many removals, so we never fight the page forever. */
+const MAX_REMOUNTS = 20;
+
+/**
+ * Put the button back if the page removes it (ADR-052).
+ *
+ * The button is injected while the page may still be starting up, and a
+ * framework that re-renders the whole document discards nodes it does not know.
+ * The same elements are re-attached, so handlers, badge and state survive.
+ *
+ * @returns stops watching
+ */
+export function keepSyncButtonMounted(): () => void {
+  const anchor = ensureSyncAnchor();
+  const styles = [styleElement, document.getElementById(APPEARANCE_STYLE_ID)].filter(
+    element => element !== null
+  );
+  let remounts = 0;
+
+  const observer = new MutationObserver(() => {
+    // Mid-replacement the new head or body may not exist yet; its arrival fires again.
+    if (!document.head || !document.body) {
+      observe();
+      return;
+    }
+    const lostStyles = styles.filter(element => !element.isConnected);
+    if (anchor.isConnected && lostStyles.length === 0) return;
+
+    if (++remounts > MAX_REMOUNTS) {
+      observer.disconnect();
+      console.warn('[G2O] The page keeps removing the sync button; giving up');
+      return;
+    }
+    document.head.append(...lostStyles);
+    if (!anchor.isConnected) document.body.appendChild(anchor);
+    observe();
+  });
+
+  // Direct children only: cheap, and enough to see html, head, body or us go.
+  function observe(): void {
+    observer.disconnect();
+    for (const node of [document, document.documentElement, document.head, document.body]) {
+      if (node) observer.observe(node, { childList: true });
+    }
+  }
+  observe();
+  return () => observer.disconnect();
 }
 
 /** Set the label, mirrored into the tooltip while the label itself is hidden. */

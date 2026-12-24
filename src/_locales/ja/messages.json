@@ -291,6 +291,9 @@
   "settings_syncButtonOffsetHelp": {
     "message": "送信・停止ボタンに重なるときは、大きくするとボタンが上に移動します。"
   },
+  "error_noConversationYet": {
+    "message": "まだ保存できる会話がありません。会話が表示されてからもう一度押してください。"
+  },
   "settings_enableImageExport": {
     "message": "画像を書き出す"
   },

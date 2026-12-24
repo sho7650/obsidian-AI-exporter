@@ -19,6 +19,7 @@ import {
 
 vi.mock('../../src/content/ui', () => ({
   injectSyncButton: vi.fn(),
+  keepSyncButtonMounted: vi.fn(),
   setButtonLoading: vi.fn(),
   applySyncButtonAppearance: vi.fn(),
   showSuccessToast: vi.fn(),
@@ -62,6 +63,7 @@ vi.mock('../../src/content/message-watcher', () => ({
 
 import {
   injectSyncButton,
+  keepSyncButtonMounted,
   setButtonLoading,
   applySyncButtonAppearance,
   showSuccessToast,
@@ -223,7 +225,6 @@ describe('content/bootstrap', () => {
       }));
       loadGeminiConversation();
       const initialized = initialize();
-      await Promise.resolve();
       storageListener()({ settings: {} });
       finishInitialRead();
       await initialized;
@@ -292,53 +293,38 @@ describe('content/bootstrap', () => {
     });
   });
 
-  describe('conversation container waiting', () => {
-    it('initializes once the container appears via MutationObserver', async () => {
-      setGeminiLocation('abc123def456');
-      // Observation root (main) exists, but no conversation container yet
-      loadFixture('<main id="root"></main>');
-
-      const pending = initialize();
-      expect(injectSyncButton).not.toHaveBeenCalled();
-
-      // Container arrives later (lazy render)
-      document.querySelector('main')!.innerHTML = createGeminiConversationDOM([
-        { role: 'user', content: 'late' },
-      ]);
-
-      await pending;
-      expect(injectSyncButton).toHaveBeenCalledTimes(1);
-    });
-
-    it('falls back to document.body observation without a platform root', async () => {
-      setGeminiLocation('abc123def456');
-      loadFixture('<div id="no-main"></div>'); // no <main>, no #app-container
-
-      const pending = initialize();
-      document.body.insertAdjacentHTML(
-        'beforeend',
-        createGeminiConversationDOM([{ role: 'user', content: 'late' }])
-      );
-
-      await pending;
-      expect(injectSyncButton).toHaveBeenCalledTimes(1);
-    });
-
-    it('gives up waiting after the fallback timeout', async () => {
-      vi.useFakeTimers();
+  describe('without a rendered conversation (ADR-052)', () => {
+    it('injects the button at once instead of waiting for a conversation', async () => {
+      vi.useFakeTimers(); // any timer-based wait would hang here
       try {
+        mockMessaging({});
         setGeminiLocation('abc123def456');
-        loadFixture('<main></main>'); // container never appears
-
-        const pending = initialize();
-        await vi.advanceTimersByTimeAsync(10_000);
-        await pending;
-
-        // Initialization still completes (button injected on a bare page)
+        loadFixture('<main></main>');
+        await initialize();
         expect(injectSyncButton).toHaveBeenCalledTimes(1);
+        expect(keepSyncButtonMounted).toHaveBeenCalledTimes(1);
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('explains an early sync and saves nothing', async () => {
+      mockMessaging({});
+      setGeminiLocation('abc123def456');
+      loadFixture('<main></main>');
+      await handleSync();
+      expect(showErrorToast).toHaveBeenCalledWith('error_noConversationYet');
+      expect(sendMessage).not.toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'saveToOutputs' })
+      );
+    });
+
+    it('keeps the original error when a turn is on screen but unreadable', async () => {
+      mockMessaging({});
+      setGeminiLocation('abc123def456');
+      loadFixture('<main><div class="conversation-container"></div></main>');
+      await handleSync();
+      expect(showErrorToast).toHaveBeenCalledWith('No messages found in conversation');
     });
   });
 

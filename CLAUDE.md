@@ -248,8 +248,8 @@ When adding a new platform extractor (see [ADR-014](docs/adr/014-platform-regist
 1. Add the platform to the `AIPlatform` union in `src/lib/types.ts`
 2. Add its entry (`host`, `label`) to `PLATFORM_REGISTRY` in `src/lib/platform-registry.ts` — `VALID_SOURCES`, `ALLOWED_ORIGINS`, and `PLATFORM_LABELS` derive from it automatically
 3. Create the extractor class extending `BaseExtractor`
-4. Add its constructor to `EXTRACTOR_CONSTRUCTORS` and root selectors to `PLATFORM_ROOT_SELECTORS` in `src/content/index.ts` (the compiler enforces both once the union grows)
-5. Update `waitForConversationContainer()` selectors if needed
+4. Add its constructor to `EXTRACTOR_CONSTRUCTORS` in `src/content/bootstrap.ts` (the compiler enforces it once the union grows)
+5. Add its turn selector to `CONVERSATION_READY_SELECTORS` in `src/content/extractors/selectors/ready.ts` (also compiler-enforced)
 6. Update `src/manifest.json`:
    - `host_permissions`
    - `content_scripts.matches`

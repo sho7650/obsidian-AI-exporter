@@ -1,7 +1,7 @@
 /**
- * Every string added for the sync button settings (ADR-051) exists in both
- * shipped locales. Chrome falls back to English silently, so a missing
- * translation is otherwise invisible.
+ * Every string added for the sync button settings (ADR-051) and the early-sync
+ * message (ADR-052) exists in both shipped locales. Chrome falls back to
+ * English silently, so a missing translation is otherwise invisible.
  */
 import { describe, it, expect } from 'vitest';
 import en from '../../src/_locales/en/messages.json';
@@ -14,6 +14,7 @@ const KEYS = [
   'settings_syncButtonSize',
   'settings_syncButtonOffset',
   'settings_syncButtonOffsetHelp',
+  'error_noConversationYet',
   'ui_syncButton',
   'ui_syncing',
 ] as const;
