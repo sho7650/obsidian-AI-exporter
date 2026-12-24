@@ -580,6 +580,17 @@ describe('ChatGPTExtractor', () => {
 
   // ========== Coverage Gap: Fallback selectors (DES-005 3.2) ==========
   describe('extractMessages fallback selectors', () => {
+    it('treats an empty new chat as expected', () => {
+      defineLocation('chatgpt.com', '/');
+      const warn = vi.spyOn(console, 'warn');
+      try {
+        expect(extractor.extractMessages()).toEqual([]);
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
     it('returns empty array and warns when no conversation turns found', () => {
       // Covers: chatgpt.ts lines 126-129 (turns.length === 0)
       setChatGPTLocation('test-123');
