@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
   injectSyncButton,
   setButtonLoading,
+  applySyncButtonAppearance,
   showToast,
   showSuccessToast,
   showErrorToast,
@@ -117,6 +118,64 @@ describe('ui', () => {
 
       const styles = document.querySelectorAll('#g2o-styles');
       expect(styles.length).toBe(1);
+    });
+  });
+
+  describe('applySyncButtonAppearance', () => {
+    const look = (labelVisible: boolean, sizePx = 32, offsetPx = 20) => ({
+      labelVisible,
+      sizePx,
+      offsetPx,
+    });
+
+    it('publishes size and height once, replacing the previous values', () => {
+      injectSyncButton(vi.fn());
+      applySyncButtonAppearance(look(false, 24, 120));
+      applySyncButtonAppearance(look(false, 40, 200));
+
+      const styles = document.querySelectorAll('#g2o-appearance');
+      expect(styles).toHaveLength(1);
+      expect(styles[0].textContent).toContain('--g2o-user-size: 40px');
+      expect(styles[0].textContent).toContain('--g2o-user-offset: 200px');
+      expect(styles[0].textContent).not.toContain('120px');
+    });
+
+    it('hides the label visually but keeps it as the accessible name', () => {
+      const button = injectSyncButton(vi.fn());
+      const label = button.querySelector('.text')?.textContent;
+      applySyncButtonAppearance(look(false));
+
+      expect(button.classList.contains('g2o-icon-only')).toBe(true);
+      expect(button.querySelector('.text')?.textContent).toBe(label);
+      expect(button.title).toBe(label);
+    });
+
+    it('restores the label and drops the tooltip', () => {
+      const button = injectSyncButton(vi.fn());
+      applySyncButtonAppearance(look(false));
+      applySyncButtonAppearance(look(true));
+
+      expect(button.classList.contains('g2o-icon-only')).toBe(false);
+      expect(button.hasAttribute('title')).toBe(false);
+    });
+
+    it('stays icon-only through a sync, with the tooltip following the state', () => {
+      const button = injectSyncButton(vi.fn());
+      applySyncButtonAppearance(look(false));
+      const idleTitle = button.title;
+
+      setButtonLoading(true);
+      expect(button.classList.contains('g2o-icon-only')).toBe(true);
+      expect(button.querySelector('.spinner')).not.toBeNull();
+      expect(button.title).toBe(button.querySelector('.text')?.textContent);
+      expect(button.title).not.toBe(idleTitle);
+
+      setButtonLoading(false);
+      expect(button.title).toBe(idleTitle);
+    });
+
+    it('does nothing when the button does not exist', () => {
+      expect(() => applySyncButtonAppearance(look(false))).not.toThrow();
     });
   });
 

@@ -95,6 +95,9 @@ const PASS_THROUGH_KEYS = [
   'scrollMaxTimeoutSec',
   'maxCalloutLines',
   'maxNoteSizeMiB',
+  'showSyncButtonLabel',
+  'syncButtonSizePx',
+  'syncButtonOffsetPx',
 ] as const;
 
 export async function saveSettings(settings: Partial<ExtensionSettings>): Promise<void> {

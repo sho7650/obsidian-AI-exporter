@@ -297,6 +297,17 @@ export const MIN_NOTE_SIZE_MIB = 1;
  */
 export const MAX_NOTE_SIZE_MIB = 16;
 
+/** Side of the icon-only sync button, in px (ADR-051). */
+export const DEFAULT_SYNC_BUTTON_SIZE_PX = 32;
+/** Below this the icon is hard to make out (user feedback on 24px). */
+export const MIN_SYNC_BUTTON_SIZE_PX = 28;
+export const MAX_SYNC_BUTTON_SIZE_PX = 44;
+
+/** Distance from the bottom of the window to the sync button, in px (ADR-051). */
+export const DEFAULT_SYNC_BUTTON_OFFSET_PX = 20;
+export const MIN_SYNC_BUTTON_OFFSET_PX = 20;
+export const MAX_SYNC_BUTTON_OFFSET_PX = 300;
+
 /** Number of consecutive unchanged element counts to consider loading complete */
 export const SCROLL_STABILITY_THRESHOLD = 3;
 

@@ -66,6 +66,21 @@ describe('storage', () => {
       });
     });
 
+    it('persists the sync button settings via saveSettings', async () => {
+      await saveSettings({
+        showSyncButtonLabel: false,
+        syncButtonSizePx: 28,
+        syncButtonOffsetPx: 90,
+      });
+      expect(chrome.storage.sync.set).toHaveBeenCalledWith({
+        settings: expect.objectContaining({
+          showSyncButtonLabel: false,
+          syncButtonSizePx: 28,
+          syncButtonOffsetPx: 90,
+        }),
+      });
+    });
+
     it('returns stored secure settings from local storage', async () => {
       vi.mocked(chrome.storage.local.get).mockResolvedValue({
         secureSettings: { obsidianApiKey: 'test-api-key' },

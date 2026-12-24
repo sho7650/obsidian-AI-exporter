@@ -18,10 +18,12 @@ import { conversationToNote } from './markdown';
 import {
   injectSyncButton,
   setButtonLoading,
+  applySyncButtonAppearance,
   showSuccessToast,
   showErrorToast,
   showWarningToast,
   showToast,
+  type SyncButtonAppearance,
 } from './ui';
 import { showSyncBadge, clearSyncBadge } from './ui-badge';
 import { buildSyncStatus, buildFailedSyncStatus, type SyncStatus } from './sync-status';
@@ -30,6 +32,8 @@ import { startNewMessageWatcher } from './message-watcher';
 import { sendMessage, isMultiOutputResponse, describeUnexpectedResponse } from '../lib/messaging';
 import {
   AUTO_SAVE_CHECK_INTERVAL,
+  DEFAULT_SYNC_BUTTON_OFFSET_PX,
+  DEFAULT_SYNC_BUTTON_SIZE_PX,
   EVENT_THROTTLE_DELAY,
   INFO_TOAST_DURATION,
   MUTATION_DEBOUNCE_DELAY,
@@ -209,8 +213,83 @@ export async function initialize(): Promise<void> {
 
   // Apply throttle to sync handler (NEW-06)
   const throttledHandleSync = throttle(handleSync, EVENT_THROTTLE_DELAY);
-  injectSyncButton(throttledHandleSync);
+  let mounted = false;
+  await watchButtonAppearance(appearance => {
+    if (!mounted) {
+      injectSyncButton(throttledHandleSync);
+      applySyncButtonAppearance(appearance ?? DEFAULT_APPEARANCE);
+      mounted = true;
+    } else if (appearance) {
+      applySyncButtonAppearance(appearance);
+    }
+  });
   console.info('[G2O] Sync button injected');
+}
+
+/** Used when settings cannot be read. */
+const DEFAULT_APPEARANCE: SyncButtonAppearance = {
+  labelVisible: true,
+  sizePx: DEFAULT_SYNC_BUTTON_SIZE_PX,
+  offsetPx: DEFAULT_SYNC_BUTTON_OFFSET_PX,
+};
+
+/**
+ * How the user wants the button to look, or null when settings cannot be
+ * read — a cosmetic preference must never keep the button off the page.
+ */
+async function readButtonAppearance(): Promise<SyncButtonAppearance | null> {
+  try {
+    const settings = await getSettings();
+    // The worker's rejection envelope carries none of the settings.
+    if (typeof settings.showSyncButtonLabel !== 'boolean') return null;
+    return {
+      labelVisible: settings.showSyncButtonLabel,
+      sizePx: settings.syncButtonSizePx,
+      offsetPx: settings.syncButtonOffsetPx,
+    };
+  } catch (error) {
+    console.warn('[G2O] Could not read the sync button settings:', error);
+    return null;
+  }
+}
+
+/**
+ * Apply appearance changes to tabs that are already open (ADR-051).
+ *
+ * Listens on the sync area only. The global `chrome.storage.onChanged` also
+ * delivers changes to the local area, whose payload carries the API key, and
+ * this script shares a process with a third-party page.
+ *
+ * The event is only a signal: the value is re-read through the worker, which
+ * normalizes the settings and redacts the API key.
+ */
+async function watchButtonAppearance(
+  apply: (appearance: SyncButtonAppearance | null) => void
+): Promise<void> {
+  let reading = false;
+  let changedDuringRead = false;
+
+  async function refresh(): Promise<void> {
+    if (reading) {
+      changedDuringRead = true;
+      return;
+    }
+    reading = true;
+    try {
+      do {
+        changedDuringRead = false;
+        const appearance = await readButtonAppearance();
+        if (!changedDuringRead) apply(appearance);
+      } while (changedDuringRead);
+    } finally {
+      reading = false;
+    }
+  }
+
+  chrome.storage.sync.onChanged.addListener(changes => {
+    if (changes.settings) void refresh();
+  });
+  await refresh();
 }
 
 /**

@@ -273,6 +273,24 @@
   "settings_toolContentHelp": {
     "message": "Claude の Web 検索やツール結果も保存する"
   },
+  "settings_display": {
+    "message": "表示"
+  },
+  "settings_showSyncButtonLabel": {
+    "message": "同期ボタンの文字を表示"
+  },
+  "settings_showSyncButtonLabelHelp": {
+    "message": "オフにすると、AI のページのボタンがアイコンだけになり小さくなります"
+  },
+  "settings_syncButtonSize": {
+    "message": "アイコンボタンの大きさ"
+  },
+  "settings_syncButtonOffset": {
+    "message": "ボタンの高さ（下端からの距離）"
+  },
+  "settings_syncButtonOffsetHelp": {
+    "message": "送信・停止ボタンに重なるときは、大きくするとボタンが上に移動します。"
+  },
   "settings_enableImageExport": {
     "message": "画像を書き出す"
   },
