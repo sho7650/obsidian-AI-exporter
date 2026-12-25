@@ -56,6 +56,13 @@ export interface ScrollConfig {
    * platforms that load older turns only once the top is reached (ADR-042).
    */
   readonly topSettleMs?: number;
+  /** Runs once before the pass, e.g. to release a page's stick-to-bottom. */
+  beforeScroll?(container: HTMLElement): void;
+  /**
+   * How many messages the page holds back from the DOM right now. Asked only
+   * when the DOM is read once: after a pass, evicted turns are normal.
+   */
+  countUnmounted?(): number;
 }
 
 /** What {@link BaseExtractor.collectMessages} hands back to the template method. */
@@ -240,15 +247,16 @@ export abstract class BaseExtractor implements IConversationExtractor {
   protected async collectMessages(): Promise<CollectedMessages> {
     const config = this.getScrollConfig();
     if (!this.enableAutoScroll || !config) {
-      return { messages: this.extractMessages(), watermark: this.currentWatermark() };
+      return this.readOnce(config);
     }
 
     const container = this.queryWithFallback<HTMLElement>(config.container);
     if (!container) {
       console.info('[G2O] No scroll container found, skipping auto-scroll');
-      return { messages: this.extractMessages(), watermark: this.currentWatermark() };
+      return this.readOnce(config);
     }
 
+    config.beforeScroll?.(container);
     const result = await accumulateWhileScrolling(
       container,
       () => config.harvest(),
@@ -265,6 +273,23 @@ export abstract class BaseExtractor implements IConversationExtractor {
 
     const warning = describeScrollStop(result.stopReason, result.itemCount, this.scrollDeadlines);
     return warning ? { messages, warning, truncated: true, watermark } : { messages, watermark };
+  }
+
+  /**
+   * Read the DOM as it stands. When the platform can tell that messages are
+   * held back, the capture is reported as partial instead of passing for a
+   * complete one (issue #532, ADR-053).
+   */
+  private readOnce(config: ScrollConfig | null): CollectedMessages {
+    const collected = { messages: this.extractMessages(), watermark: this.currentWatermark() };
+    const missing = config?.countUnmounted?.() ?? 0;
+    if (missing === 0) return collected;
+
+    const subject = missing === 1 ? '1 message is' : `${missing} messages are`;
+    const verb = missing === 1 ? 'was' : 'were';
+    const advice = this.enableAutoScroll ? '' : ' Turn on Auto-scroll in Settings and sync again.';
+    const warning = `${subject} not loaded on the page and ${verb} not exported.${advice}`;
+    return { ...collected, warning, truncated: true };
   }
 
   /**

@@ -7,9 +7,10 @@
  * @see docs/design/DES-004-perplexity-extractor.md
  */
 
-import { BaseExtractor } from './base';
+import { BaseExtractor, type ScrollConfig } from './base';
 import { sanitizeHtml } from '../../lib/sanitize';
 import { isHttpUrl } from '../../lib/validation';
+import type { HarvestEntry } from '../../lib/scroll-accumulate';
 import type { ConversationMessage } from '../../lib/types';
 import { createFootnoteRef, footnoteDefsToHtml, transformCitations } from './footnotes';
 import type { CitationTransformResult } from './footnotes';
@@ -81,6 +82,70 @@ const DEEP_RESEARCH_PROSE: readonly string[] = [
   '.prose.max-w-none',
   '.prose.dark\\:prose-invert.max-w-none',
 ];
+
+/**
+ * The scroller that holds the conversation (issue #532).
+ *
+ * The class alone could match another scroller on the page, and scrolling the
+ * wrong one exports a partial conversation (#499), so it must hold a turn.
+ */
+const SCROLL_CONTAINER: readonly string[] = [
+  ...USER_QUERY_ANY_LAYOUT,
+  ...SELECTORS.answerProse,
+  ...LEGACY_MARKDOWN_CONTENT,
+].map(turn => `div.scrollable-container:has(${turn})`);
+
+// ========== Turn slots (issue #532, ADR-053) ==========
+//
+// Every question and every answer has its own slot in one flat list:
+//
+//   <div>                                             ← the list
+//     <div class="w-full" style="min-height: 72px">   ← slot of an unmounted turn
+//       <div class="w-full flex flex-col"></div>
+//     </div>
+//     <div class="w-full"><div …>…</div></div>        ← slot of a mounted turn
+//   </div>
+//
+// Perplexity empties the slots far from the viewport but keeps the slots, so
+// a slot's position in the list is a stable identity and the order.
+
+/** Footnote numbers for the n-th block of a slot start at n times this. */
+const SLOT_BLOCK_STRIDE = 10_000;
+
+/** Footnote numbers for turns outside the slots start here. */
+const UNSLOTTED_BASE = 1_000_000_000;
+
+function isSlotList(el: Element): boolean {
+  const children = [...el.children];
+  return (
+    children.length > 1 &&
+    children.every(child => child.classList.contains('w-full') && child.childElementCount <= 1)
+  );
+}
+
+/** The slot list that holds `el`, or null when the page has no such structure. */
+function findSlotList(el: Element): Element | null {
+  let candidate = el.parentElement;
+  while (candidate && !isSlotList(candidate)) candidate = candidate.parentElement;
+  return candidate;
+}
+
+/** Position in `list` of the slot that holds `el`, or -1. */
+function slotIndexOf(list: Element, el: Element): number {
+  return [...list.children].findIndex(slot => slot.contains(el));
+}
+
+function countEmptySlots(list: Element): number {
+  return [...list.children].filter(slot => !slot.firstElementChild?.childElementCount).length;
+}
+
+/** Where a turn belongs across scroll windows. */
+interface TurnPlace {
+  key: string;
+  /** Number that keeps this turn's footnote labels apart from the others'. */
+  footnoteIndex: number;
+  order?: number;
+}
 
 // ========== Citation transformation (issue #291) ==========
 //
@@ -296,6 +361,76 @@ export class PerplexityExtractor extends BaseExtractor {
     }
 
     return messages;
+  }
+
+  // ========== Auto-scroll (issue #532, ADR-053) ==========
+
+  /**
+   * Null unless every turn on screen sits in one slot list: without that
+   * identity, two equal questions would merge into one while scrolling, so the
+   * page is read once instead.
+   */
+  protected getScrollConfig(): ScrollConfig | null {
+    const turns = this.collectTaggedElements().filter(item => item.type !== 'report');
+    const list = turns.length > 0 ? findSlotList(turns[0].element) : null;
+    if (!list || !turns.every(({ element }) => findSlotList(element) === list)) return null;
+
+    const unslotted = new WeakMap<Element, number>();
+    let unslottedCount = 0;
+    const unslottedId = (el: Element): number => {
+      const id = unslotted.get(el) ?? unslottedCount++;
+      unslotted.set(el, id);
+      return id;
+    };
+
+    return {
+      container: SCROLL_CONTAINER,
+      harvest: () => this.harvestWindow(list, unslottedId),
+      // Perplexity snaps back to the bottom until it sees the user scroll up,
+      // and setting scrollTop does not count as that (measured 2026-12-25).
+      beforeScroll: container => {
+        container.dispatchEvent(
+          new WheelEvent('wheel', { deltaY: -1, bubbles: true, cancelable: true })
+        );
+      },
+      countUnmounted: () => countEmptySlots(list),
+    };
+  }
+
+  /** The turns mounted right now, keyed by slot, plus any open report. */
+  private harvestWindow(
+    list: Element,
+    unslottedId: (el: Element) => number
+  ): HarvestEntry<ConversationMessage>[] {
+    const entries: HarvestEntry<ConversationMessage>[] = [];
+    const blocksInSlot = new Map<number, number>();
+    let reports = 0;
+
+    const placeOf = ({ type, element }: TaggedElement): TurnPlace => {
+      const slot = slotIndexOf(list, element);
+      if (slot >= 0) {
+        const block = blocksInSlot.get(slot) ?? 0;
+        blocksInSlot.set(slot, block + 1);
+        const footnoteIndex = SLOT_BLOCK_STRIDE * block + slot;
+        return { key: `slot-${slot}-${block}`, footnoteIndex, order: slot };
+      }
+      if (type === 'report') {
+        const nth = reports++;
+        const last = list.childElementCount + nth;
+        return { key: `report-${nth}`, footnoteIndex: last, order: last };
+      }
+      // Mounted outside the list mid-pass. Its position is unknown, but a key
+      // of its own keeps it from replacing another turn.
+      const id = unslottedId(element);
+      return { key: `unslotted-${id}`, footnoteIndex: UNSLOTTED_BASE + id };
+    };
+
+    for (const item of this.sortByDomPosition(this.collectTaggedElements())) {
+      const { key, footnoteIndex, order } = placeOf(item);
+      const message = this.messageFor(item, 0, footnoteIndex);
+      if (message) entries.push({ key, value: { ...message, id: key }, order });
+    }
+    return entries;
   }
 
   /** The message for one tagged element, or null when it yields no content. */
