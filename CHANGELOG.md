@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.15.1](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.15.0...v2.15.1) (2026-12-26)
+
+
+### Miscellaneous
+
+* stop hard-coding the model name in the release command ([#692](https://github.com/sho7650/obsidian-AI-exporter/issues/692)) ([acb844c](https://github.com/sho7650/obsidian-AI-exporter/commit/acb844cf3a5c11904b80d5e214b9dcb7f118f88b))
+
 ## [2.15.0](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.30...v2.15.0) (2026-12-26)
 
 
