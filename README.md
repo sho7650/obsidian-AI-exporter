@@ -18,7 +18,7 @@ Chrome Extension that exports AI conversations from Google Gemini, Claude AI, Ch
 - **Compact sync button (optional)**: Turn off **Show sync button label** in Advanced Settings to shrink the floating button to its icon (28–44 px), and raise it with **Button height from the bottom** if it covers the page's own send button in narrow windows
 - **Image export**: Gemini- and ChatGPT-generated images are saved alongside the conversation — embedded in your vault, downloaded as files, or stripped for clipboard
 - **Source citations**: Gemini Notebook chat citations are exported as footnotes
-- **Auto-scroll**: Automatically loads all messages in long conversations, including virtualized (windowed) Claude and ChatGPT threads — its two timeouts are configurable (idle, default 15s; total, default 300s) for very long threads, and the note size cap (default 8 MiB, up to 16 MiB) can be raised for the longest ones
+- **Auto-scroll**: Automatically loads all messages in long conversations, including virtualized (windowed) Claude, ChatGPT, and Perplexity threads — its two timeouts are configurable (idle, default 15s; total, default 300s) for very long threads, and the note size cap (default 8 MiB, up to 16 MiB) can be raised for the longest ones
 - **Append mode**: Only new messages are added to existing notes
 - **Filename schemes**: Choose `title-id` (default) or `title-date` naming for exported notes
 - **Vault path templates**: Organize with `{platform}` and date tokens (`{YYYY}`, `{MM}`, …) for auto-sorting
@@ -122,6 +122,8 @@ Gemini- and ChatGPT-generated images are captured and exported automatically (se
 1. Open a conversation on [www.perplexity.ai](https://www.perplexity.ai)
 2. Click the purple "Sync" button in the bottom-right corner
 3. The conversation will be exported with the same output options as Gemini
+
+> **Keep Auto-scroll enabled for long conversations.** Perplexity unloads turns that are far from the visible area. With Auto-scroll off, only the loaded turns are exported, and a warning tells you how many messages are missing.
 
 ### Gemini Notebook (formerly NotebookLM)
 
