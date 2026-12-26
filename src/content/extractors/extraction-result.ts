@@ -27,9 +27,6 @@ export function buildMetadata(messages: ConversationMessage[]): ConversationMeta
   };
 }
 
-/** Extraction ran but found no message on the page. */
-export const NO_MESSAGES_ERROR = 'No messages found in conversation';
-
 /**
  * Validate extraction result quality
  */
@@ -51,7 +48,7 @@ export function validateExtraction(result: ExtractionResult): ValidationResult {
   const isDeepResearch = type === 'deep-research';
 
   if (messages.length === 0) {
-    errors.push(NO_MESSAGES_ERROR);
+    errors.push('No messages found in conversation');
   }
 
   // Deep Research reports have only 1 message (the report itself), so skip this warning

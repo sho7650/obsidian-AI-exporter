@@ -15,7 +15,6 @@ Chrome Extension that exports AI conversations from Google Gemini, Claude AI, Ch
 - **Multiple output options**: Save to Obsidian, download as file, or copy to clipboard
 - **Deep Research support**: Export Gemini Deep Research, Claude Extended Thinking, and Perplexity Deep Research reports
 - **Artifact support**: Extract Claude Artifacts with inline citations and sources
-- **Compact sync button (optional)**: Turn off **Show sync button label** in Advanced Settings to shrink the floating button to its icon (28–44 px), and raise it with **Button height from the bottom** if it covers the page's own send button in narrow windows
 - **Image export**: Gemini- and ChatGPT-generated images are saved alongside the conversation — embedded in your vault, downloaded as files, or stripped for clipboard
 - **Source citations**: Gemini Notebook chat citations are exported as footnotes
 - **Auto-scroll**: Automatically loads all messages in long conversations, including virtualized (windowed) Claude and ChatGPT threads — its two timeouts are configurable (idle, default 15s; total, default 300s) for very long threads, and the note size cap (default 8 MiB, up to 16 MiB) can be raised for the longest ones

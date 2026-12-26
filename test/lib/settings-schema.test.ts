@@ -177,43 +177,6 @@ describe('normalizeSyncSettings — note size cap (issue #467)', () => {
   });
 });
 
-describe('normalizeSyncSettings — sync button label', () => {
-  it('shows the label by default and for settings written before the field existed', () => {
-    expect(DEFAULT_SYNC_SETTINGS.showSyncButtonLabel).toBe(true);
-    expect(normalizeSyncSettings({ enableAppendMode: true }).showSyncButtonLabel).toBe(true);
-  });
-
-  it('preserves false and rejects non-booleans', () => {
-    expect(normalizeSyncSettings({ showSyncButtonLabel: false }).showSyncButtonLabel).toBe(false);
-    for (const bad of ['false', 0, null, {}]) {
-      expect(normalizeSyncSettings({ showSyncButtonLabel: bad }).showSyncButtonLabel).toBe(true);
-    }
-  });
-});
-
-describe('normalizeSyncSettings — sync button size and height', () => {
-  it('fills in the defaults and keeps values in range', () => {
-    expect(normalizeSyncSettings({})).toMatchObject({
-      syncButtonSizePx: 32,
-      syncButtonOffsetPx: 20,
-    });
-    expect(
-      normalizeSyncSettings({ syncButtonSizePx: 28, syncButtonOffsetPx: 300 })
-    ).toMatchObject({ syncButtonSizePx: 28, syncButtonOffsetPx: 300 });
-  });
-
-  it('clamps out-of-range values and rejects junk', () => {
-    expect(
-      normalizeSyncSettings({ syncButtonSizePx: 24, syncButtonOffsetPx: 9999 })
-    ).toMatchObject({ syncButtonSizePx: 28, syncButtonOffsetPx: 300 });
-    for (const bad of ['1px;} body{display:none', null, NaN, 30.5, {}]) {
-      expect(
-        normalizeSyncSettings({ syncButtonSizePx: bad, syncButtonOffsetPx: bad })
-      ).toMatchObject({ syncButtonSizePx: 32, syncButtonOffsetPx: 20 });
-    }
-  });
-});
-
 describe('normalizeSyncSettings — frontmatter tag lists (issue #493)', () => {
   it('defaults to the historical tag lists', () => {
     const t = normalizeSyncSettings({}).templateOptions;

@@ -15,7 +15,6 @@ Google Gemini、Claude AI、ChatGPT、Perplexity、Gemini Notebook（旧 Noteboo
 - **複数の出力オプション**: Obsidian への保存、ファイルとしてダウンロード、クリップボードへのコピー
 - **Deep Research 対応**: Gemini Deep Research、Claude Extended Thinking、Perplexity Deep Research のレポートを保存
 - **Artifact 対応**: Claude の Artifact を、インライン引用と出典付きで抽出
-- **同期ボタンの縮小表示（オプション）**: 詳細設定の**同期ボタンの文字を表示**をオフにすると、ボタンがアイコンだけになります（大きさは 28〜44 px）。狭いウィンドウで送信ボタンに重なるときは、**ボタンの高さ（下端からの距離）**で上に動かせます
 - **画像エクスポート**: Gemini と ChatGPT が生成した画像を会話と一緒に保存。Obsidian では Vault に埋め込み、ファイル出力では別ファイルとしてダウンロードします。クリップボードにコピーするときは画像を除きます
 - **ソース引用**: Gemini Notebook のチャットの引用を脚注としてエクスポート
 - **自動スクロール**: 長い会話のメッセージを自動ですべて読み込み。一度に一部のターンだけを読み込む（仮想化された）Claude・ChatGPT のスレッドにも対応します。非常に長い会話に合わせて 2 つのタイムアウト（アイドル: 既定 15 秒／全体: 既定 300 秒）を延長でき、特に長いものではノートサイズの上限（既定 8 MiB、最大 16 MiB）も引き上げられます

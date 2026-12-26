@@ -11,8 +11,8 @@ import { SELECTORS as NOTEBOOKLM } from '../../src/content/extractors/selectors/
 import { PLATFORM_REGISTRY } from '../../src/lib/platform-registry';
 
 /**
- * The content script asks whether "a conversation has rendered" when a sync finds
- * nothing (bootstrap.ts describeInvalidExtraction). Until 2026-09 that selector was a
+ * The content script waits for "a conversation has rendered" before it starts
+ * (bootstrap.ts waitForConversationContainer). Until 2026-09 that selector was a
  * hand-written list that had drifted from the extractors' own selectors: it
  * still carried `article[data-turn-id]`, which selectors/chatgpt.ts records as
  * 0 matches live since 2026-07 (docs/investigation/e2e-coverage-gaps-2026-09.md

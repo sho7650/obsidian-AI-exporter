@@ -369,34 +369,6 @@
     "message": "Save web search and tool results from Claude",
     "description": "Help text for tool content toggle"
   },
-  "settings_display": {
-    "message": "Display",
-    "description": "Section heading for display settings"
-  },
-  "settings_showSyncButtonLabel": {
-    "message": "Show sync button label",
-    "description": "Label for the sync button text toggle"
-  },
-  "settings_showSyncButtonLabelHelp": {
-    "message": "Turn off for a smaller, icon-only button on AI pages",
-    "description": "Help text for the sync button text toggle"
-  },
-  "settings_syncButtonSize": {
-    "message": "Icon button size",
-    "description": "Label for the icon-only sync button size slider"
-  },
-  "settings_syncButtonOffset": {
-    "message": "Button height from the bottom",
-    "description": "Label for the sync button height slider"
-  },
-  "settings_syncButtonOffsetHelp": {
-    "message": "Raise the button if it covers the send or stop button.",
-    "description": "Help text for the sync button height slider"
-  },
-  "error_noConversationYet": {
-    "message": "There is no conversation to save yet. Wait until the conversation is displayed, then sync again.",
-    "description": "Shown when Sync is pressed before any conversation is on the page"
-  },
   "settings_enableImageExport": {
     "message": "Export images",
     "description": "Label for image export toggle"

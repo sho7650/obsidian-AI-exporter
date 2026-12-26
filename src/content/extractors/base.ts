@@ -28,7 +28,7 @@ import {
   type ScrollDeadlines,
 } from '../../lib/scroll-deadlines';
 import { platformForHost } from '../../lib/platform-registry';
-import { buildMetadata, validateExtraction, NO_MESSAGES_ERROR } from './extraction-result';
+import { buildMetadata, validateExtraction } from './extraction-result';
 import { buildDeepResearchExtraction } from './deep-research-result';
 
 /**
@@ -446,7 +446,7 @@ export abstract class BaseExtractor implements IConversationExtractor {
     if (messages.length === 0) {
       return {
         success: false,
-        error: NO_MESSAGES_ERROR,
+        error: 'No messages found in conversation',
         warnings: [`Primary selectors may have changed. Check ${this.platform} UI for updates.`],
       };
     }

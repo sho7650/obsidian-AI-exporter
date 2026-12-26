@@ -280,19 +280,6 @@ export interface SyncSettings {
    * (issue #467, ADR-038). Clamped to 1–16 by the schema.
    */
   maxNoteSizeMiB: number;
-  /**
-   * Show the text next to the icon on the floating sync button. Off leaves an
-   * icon-only button, which covers less of the page's own send / stop controls
-   * in narrow windows. Default true (ADR-051).
-   */
-  showSyncButtonLabel: boolean;
-  /** Side of the icon-only sync button in px. Clamped to 28–44, default 32. */
-  syncButtonSizePx: number;
-  /**
-   * Distance from the bottom of the window to the sync button in px, so it can
-   * sit above the page's input box. Clamped to 20–300, default 20.
-   */
-  syncButtonOffsetPx: number;
 }
 
 /**

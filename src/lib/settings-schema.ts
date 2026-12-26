@@ -20,12 +20,6 @@ import {
   DEFAULT_NOTE_SIZE_MIB,
   MIN_NOTE_SIZE_MIB,
   MAX_NOTE_SIZE_MIB,
-  DEFAULT_SYNC_BUTTON_SIZE_PX,
-  MIN_SYNC_BUTTON_SIZE_PX,
-  MAX_SYNC_BUTTON_SIZE_PX,
-  DEFAULT_SYNC_BUTTON_OFFSET_PX,
-  MIN_SYNC_BUTTON_OFFSET_PX,
-  MAX_SYNC_BUTTON_OFFSET_PX,
 } from './constants';
 import {
   DEFAULT_CONVERSATION_TAGS,
@@ -74,9 +68,6 @@ export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
   scrollIdleTimeoutSec: DEFAULT_SCROLL_IDLE_TIMEOUT_SEC,
   scrollMaxTimeoutSec: DEFAULT_SCROLL_MAX_TIMEOUT_SEC,
   maxNoteSizeMiB: DEFAULT_NOTE_SIZE_MIB,
-  showSyncButtonLabel: true,
-  syncButtonSizePx: DEFAULT_SYNC_BUTTON_SIZE_PX,
-  syncButtonOffsetPx: DEFAULT_SYNC_BUTTON_OFFSET_PX,
 };
 
 // --- Field coercion helpers ---
@@ -198,28 +189,6 @@ function resolveObsidianUrl(raw: Record<string, unknown>): string {
   return DEFAULT_SYNC_SETTINGS.obsidianUrl;
 }
 
-/** The floating sync button's label, size and height (ADR-051). */
-function normalizeSyncButton(
-  raw: Record<string, unknown>
-): Pick<SyncSettings, 'showSyncButtonLabel' | 'syncButtonSizePx' | 'syncButtonOffsetPx'> {
-  const d = DEFAULT_SYNC_SETTINGS;
-  return {
-    showSyncButtonLabel: asBoolean(raw.showSyncButtonLabel, d.showSyncButtonLabel),
-    syncButtonSizePx: asIntInRange(
-      raw.syncButtonSizePx,
-      MIN_SYNC_BUTTON_SIZE_PX,
-      MAX_SYNC_BUTTON_SIZE_PX,
-      d.syncButtonSizePx
-    ),
-    syncButtonOffsetPx: asIntInRange(
-      raw.syncButtonOffsetPx,
-      MIN_SYNC_BUTTON_OFFSET_PX,
-      MAX_SYNC_BUTTON_OFFSET_PX,
-      d.syncButtonOffsetPx
-    ),
-  };
-}
-
 /**
  * Coerce a raw stored sync object into a valid {@link SyncSettings}.
  * Invalid or missing fields fall back to their defaults; valid fields are kept.
@@ -263,6 +232,5 @@ export function normalizeSyncSettings(raw: unknown): SyncSettings {
       MAX_NOTE_SIZE_MIB,
       d.maxNoteSizeMiB
     ),
-    ...normalizeSyncButton(raw),
   };
 }
