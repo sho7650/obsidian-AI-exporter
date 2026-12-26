@@ -28,7 +28,13 @@ interface Slot {
   role: 'user' | 'assistant';
   /** One entry per content block; a measured slot always held exactly one. */
   blocks: string[];
+  /** Other markup in the slot, such as a report card. */
+  extra?: string;
 }
+
+/** A collapsed Deep Research card (issue #463). */
+const REPORT_CARD =
+  '<div><button aria-label="Open report" type="button"></button><div><div>Deep research report</div></div></div>';
 
 const ask = (text: string): Slot => ({ role: 'user', blocks: [text] });
 const answer = (...blocks: string[]): Slot => ({ role: 'assistant', blocks });
@@ -51,7 +57,7 @@ function renderBlock(role: Slot['role'], html: string): string {
 }
 
 function renderSlotBody(slot: Slot): string {
-  return slot.blocks.map(block => renderBlock(slot.role, block)).join('');
+  return slot.blocks.map(block => renderBlock(slot.role, block)).join('') + (slot.extra ?? '');
 }
 
 const REPORT_PANEL =
@@ -238,6 +244,19 @@ describe('PerplexityExtractor auto-scroll (issue #532)', () => {
     const result = await sync();
 
     expect(texts(result)).toEqual(['Q1', 'A1', 'Q2', 'A2', 'Q3', 'A3', 'Q4', 'A4', 'Report']);
+  });
+
+  it('warns about a collapsed report whose turn is unloaded again by the end', async () => {
+    const withCard = { ...answer('A3'), extra: REPORT_CARD };
+    const { scroller } = mountThread(FOUR_TURNS.map((slot, i) => (i === 5 ? withCard : slot)));
+
+    const result = await sync();
+
+    expect(scroller.textContent).not.toContain('Deep research report');
+    expect(texts(result)).toEqual(['Q1', 'A1', 'Q2', 'A2', 'Q3', 'A3', 'Q4', 'A4']);
+    expect(result.warnings).toEqual([
+      expect.stringContaining('1 Deep Research report in this conversation is collapsed'),
+    ]);
   });
 
   it('gives footnotes of different answers different labels', async () => {

@@ -114,6 +114,8 @@ Consequently:
 
 - `GEMINI_CONV_URL` must point at a conversation that **contains a generated image**, because
   `generatedImage` lives in `GEMINI_SELECTORS` and is validated by the conversation test.
+- `PERPLEXITY_DR_URL` must point at a conversation that **contains a Deep Research report**. The
+  test opens the report's card first, because the body is not in the DOM until then (#463).
 - If the update refuses with `refusing to record zero-match selectors`, the message names the
   offender. Fix the selector (a fallback the platform no longer renders should be deleted, as
   in #401) or the test conversation — never work around it by relaxing the baseline contract,

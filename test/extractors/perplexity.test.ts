@@ -1299,6 +1299,140 @@ describe('PerplexityExtractor', () => {
     });
   });
 
+  // The card and the panel copy the DOM measured live on 2026-12-25 and
+  // 2026-12-26 (docs/requirements/REQ-463-perplexity-collapsed-report.md).
+  describe('collapsed Deep Research report (issue #463)', () => {
+    const LABEL = 'Deep research report';
+    const WARNING =
+      '1 Deep Research report in this conversation is collapsed and was not exported. ' +
+      'Open it, then sync again. The rest of the conversation was saved.';
+
+    const slot = (html: string): string =>
+      `<div class="w-full"><div class="w-full flex flex-col">${html}</div></div>`;
+    const question = (text: string): string =>
+      slot(
+        `<div class="group/user-bubble"><div class="bg-subtle rounded-2xl"><div data-renderer="lm"><p>${text}</p></div></div><button aria-label="Edit" type="button"></button></div>`
+      );
+    const prose = (html: string): string =>
+      `<div><div class="prose dark:prose-invert inline" data-renderer="lm">${html}</div></div>`;
+    const card = (title = 'A report'): string => `
+      <div class="contents"><div class="flex w-full flex-col overflow-hidden rounded-xl bg-raised">
+        <div class="group relative w-full flex items-center" aria-busy="false">
+          <button aria-label="Open ${title}" type="button" class="reset absolute inset-0 z-0"></button>
+          <span><svg role="img"><use xlink:href="#pplx-icon-file-text"></use></svg></span>
+          <div class="pointer-events-none relative flex flex-col">
+            <div class="font-bold truncate"><span class="block truncate">${title}</span></div>
+            <div class="flex items-center gap-1"><div class="text-secondary truncate">${LABEL}</div></div>
+          </div>
+          <div><div aria-haspopup="menu"><button aria-label="More" type="button"></button></div></div>
+        </div>
+      </div></div>`;
+    const PANEL =
+      '<aside><div class="prose dark:prose-invert max-w-none"><div class="prose dark:prose-invert inline" data-renderer="lm"><h1>Findings</h1><p>the report body</p></div></div></aside>';
+
+    const thread = (...slots: string[]): string =>
+      `<div class="scrollable-container"><div>${slots.join('')}</div></div>`;
+    const plainTurn = [question('Q1'), slot(prose('<p>A1</p>'))];
+    const withCards = (...cards: string[]): string =>
+      thread(...plainTurn, question('Q2'), slot(prose('<p>A2</p>') + cards.join('')));
+
+    beforeEach(() => {
+      setPerplexitySessionLocation('00000000-0000-4000-8000-000000000463');
+    });
+
+    it('saves the conversation and says how to get a collapsed report', async () => {
+      loadFixture(withCards(card()));
+
+      const result = await extractor.extract();
+
+      expect(result.data?.messages.map(m => m.role)).toEqual([
+        'user',
+        'assistant',
+        'user',
+        'assistant',
+      ]);
+      expect(result.warnings).toEqual([WARNING]);
+    });
+
+    it('counts every collapsed report', async () => {
+      loadFixture(withCards(card('First'), card('Second')));
+
+      const result = await extractor.extract();
+
+      expect(result.warnings).toEqual([
+        '2 Deep Research reports in this conversation are collapsed and were not exported. ' +
+          'Open them, then sync again. The rest of the conversation was saved.',
+      ]);
+    });
+
+    it('exports an open report without a warning, though its card stays', async () => {
+      loadFixture(withCards(card()) + PANEL);
+
+      const result = await extractor.extract();
+
+      expect(result.data?.messages).toHaveLength(5);
+      expect(result.data?.messages[4].content).toContain('the report body');
+      expect(result.warnings).toBeUndefined();
+    });
+
+    it('stays silent when the conversation has no report', async () => {
+      loadFixture(thread(...plainTurn));
+
+      const result = await extractor.extract();
+
+      expect(result.data?.messages).toHaveLength(2);
+      expect(result.warnings).toBeUndefined();
+    });
+
+    it('does not take the same words in a question or an answer for a card', async () => {
+      const answerWithButton = `<div><button aria-label="Copy" type="button"></button>${prose(`<p>${LABEL}</p>`)}</div>`;
+      loadFixture(thread(question(LABEL), slot(answerWithButton)));
+
+      const result = await extractor.extract();
+
+      expect(result.data?.messages).toHaveLength(2);
+      expect(result.warnings).toBeUndefined();
+    });
+
+    it('does not take a conversation titled the same in the sidebar for a card', async () => {
+      const sidebar = `<div class="scrollable-container"><div><button aria-label="Menu" type="button"></button><span>${LABEL}</span></div></div>`;
+      loadFixture(sidebar + thread(...plainTurn));
+
+      const result = await extractor.extract();
+
+      expect(result.warnings).toBeUndefined();
+    });
+
+    it('does not take the same words without a button for a card', async () => {
+      loadFixture(thread(...plainTurn, slot(`<div><div>${LABEL}</div></div>`)));
+
+      const result = await extractor.extract();
+
+      expect(result.warnings).toBeUndefined();
+    });
+
+    it('never clicks the card', async () => {
+      loadFixture(withCards(card()));
+      const clicked = vi.fn();
+      document.addEventListener('click', clicked, true);
+
+      await extractor.extract();
+
+      document.removeEventListener('click', clicked, true);
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it('starts counting afresh on every sync', async () => {
+      loadFixture(withCards(card()));
+      await extractor.extract();
+      loadFixture(thread(...plainTurn));
+
+      const result = await extractor.extract();
+
+      expect(result.warnings).toBeUndefined();
+    });
+  });
+
   describe('2026-09 layout: user query rendered by the markdown renderer', () => {
     const ANSWER_PROSE_CLASS =
       'prose dark:prose-invert inline leading-relaxed break-words min-w-0 [word-break:break-word]';
