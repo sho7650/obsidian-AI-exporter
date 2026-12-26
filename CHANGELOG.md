@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.15.0](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.30...v2.15.0) (2026-12-26)
+
+
+### Features
+
+* make the sync button configurable and show it before the conversation loads ([#687](https://github.com/sho7650/obsidian-AI-exporter/issues/687)) ([ecae156](https://github.com/sho7650/obsidian-AI-exporter/commit/ecae156d2d3432883c73cde81d992d953c3796e2))
+
+
+### Bug Fixes
+
+* export perplexity turns that are unloaded off screen ([#688](https://github.com/sho7650/obsidian-AI-exporter/issues/688)) ([4729497](https://github.com/sho7650/obsidian-AI-exporter/commit/4729497ade83522ab96dc3c28a07ba3b85cbcec7)), closes [#532](https://github.com/sho7650/obsidian-AI-exporter/issues/532)
+
 ## [2.14.30](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.14.29...v2.14.30) (2026-12-24)
 
 
