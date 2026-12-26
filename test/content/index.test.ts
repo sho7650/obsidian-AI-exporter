@@ -11,6 +11,7 @@ import {
   loadFixture,
   clearFixture,
   createGeminiConversationDOM,
+  createDeepResearchDOM,
   setGeminiLocation,
   setClaudeLocation,
   defineLocation,
@@ -75,6 +76,8 @@ import { sendMessage } from '../../src/lib/messaging';
 import { showSyncBadge, clearSyncBadge } from '../../src/content/ui-badge';
 import { startConversationWatcher } from '../../src/content/conversation-watcher';
 import { startNewMessageWatcher } from '../../src/content/message-watcher';
+import { GeminiExtractor } from '../../src/content/extractors/gemini';
+import { NO_CONVERSATION_ON_PAGE_ERROR } from '../../src/content/extractors/base';
 import {
   initialize,
   handleSync,
@@ -325,6 +328,92 @@ describe('content/bootstrap', () => {
       loadFixture('<main><div class="conversation-container"></div></main>');
       await handleSync();
       expect(showErrorToast).toHaveBeenCalledWith('No messages found in conversation');
+    });
+
+    describe('and an output that is not ready (#686)', () => {
+      const API_KEY_ERROR = 'Please configure your Obsidian API key in the extension settings';
+      const noApiKey = { settings: { isApiKeyConfigured: false } };
+      const notRunning = { connection: { success: false, error: 'Obsidian is not running' } };
+      const noOutput = {
+        settings: { outputOptions: { obsidian: false, file: false, clipboard: false } },
+      };
+
+      const sentActions = (): string[] =>
+        vi
+          .mocked(sendMessage)
+          .mock.calls.map(call => (call[0] as unknown as { action: string }).action);
+
+      it.each([
+        ['no API key', noApiKey],
+        ['Obsidian not running', notRunning],
+        ['no output selected', noOutput],
+      ])('explains the empty chat rather than the output problem: %s', async (_name, overrides) => {
+        mockMessaging(overrides);
+        setGeminiLocation('abc123def456');
+        loadFixture('<main></main>');
+
+        await handleSync();
+
+        expect(vi.mocked(showErrorToast).mock.calls).toEqual([['error_noConversationYet']]);
+        expect(sentActions()).toEqual(['getSettings']);
+        expect(setButtonLoading).toHaveBeenLastCalledWith(false);
+      });
+
+      it('still reports the output problem when a report is open without any turn', async () => {
+        mockMessaging(noApiKey);
+        setGeminiLocation('abc123def456');
+        loadFixture(createDeepResearchDOM('Report', '<p>Body</p>'));
+
+        await handleSync();
+
+        expect(vi.mocked(showErrorToast).mock.calls).toEqual([[API_KEY_ERROR]]);
+        expect(sentActions()).not.toContain('saveToOutputs');
+      });
+
+      it('saves a report that is open without any turn, extracting it once', async () => {
+        const extract = vi.spyOn(GeminiExtractor.prototype, 'extract');
+        try {
+          mockMessaging({});
+          setGeminiLocation('abc123def456');
+          loadFixture(createDeepResearchDOM('Report', '<p>Body</p>'));
+
+          await handleSync();
+
+          expect(sentActions().filter(action => action === 'saveToOutputs')).toHaveLength(1);
+          expect(showErrorToast).not.toHaveBeenCalled();
+          expect(extract).toHaveBeenCalledTimes(1);
+        } finally {
+          extract.mockRestore();
+        }
+      });
+
+      it.each([
+        ['the output problem first', noApiKey, API_KEY_ERROR],
+        ['its own message when the output is ready', {}, NO_CONVERSATION_ON_PAGE_ERROR],
+      ])('shows a page without a conversation %s', async (_name, overrides, expected) => {
+        mockMessaging(overrides);
+        defineLocation('claude.ai', '/artifact/Swnkp3rKLWoPnt4zF8dGdV');
+        loadFixture('<main></main>');
+
+        await handleSync();
+
+        expect(vi.mocked(showErrorToast).mock.calls).toEqual([[expected]]);
+      });
+
+      it('reports the output problem before extracting when a turn is on screen', async () => {
+        const extract = vi.spyOn(GeminiExtractor.prototype, 'extract');
+        try {
+          mockMessaging(notRunning);
+          loadGeminiConversation();
+
+          await handleSync();
+
+          expect(vi.mocked(showErrorToast).mock.calls).toEqual([['Obsidian is not running']]);
+          expect(extract).not.toHaveBeenCalled();
+        } finally {
+          extract.mockRestore();
+        }
+      });
     });
   });
 
