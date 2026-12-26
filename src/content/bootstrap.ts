@@ -403,6 +403,14 @@ function reportSyncFailure(message: string): void {
   presentSyncFailure(message);
 }
 
+/** Why there is no extraction to save. */
+interface ExtractionFailure {
+  ok: false;
+  error: string;
+  /** The page simply holds no conversation yet; nothing is wrong with it. */
+  nothingToSave: boolean;
+}
+
 /** A validated extraction, or why there is none. */
 type ConversationExtraction =
   | {
@@ -411,21 +419,29 @@ type ConversationExtraction =
       result: ExtractionResult;
       data: ConversationData;
     }
-  | { ok: false; error: string };
+  | ExtractionFailure;
+
+/** Whether any turn of a conversation is on screen. */
+function hasRenderedTurn(): boolean {
+  return document.querySelector(CONVERSATION_CONTAINER_SELECTOR) !== null;
+}
+
+function extractionFailure(error: string): ExtractionFailure {
+  return { ok: false, error, nothingToSave: false };
+}
 
 /**
- * The user-facing text for an extraction that produced nothing to save.
+ * The failure to report for an extraction that produced nothing to save.
  *
  * The button is on the page before the conversation is (ADR-052), so an empty
  * result with no turn on screen usually means "too early" or "new chat". When a
  * turn IS on screen the original error stands: that one is a broken selector.
  */
-function describeInvalidExtraction(errors: string[]): string {
-  const nothingRendered = !document.querySelector(CONVERSATION_CONTAINER_SELECTOR);
-  if (nothingRendered && errors.includes(NO_MESSAGES_ERROR)) {
-    return getMessage('error_noConversationYet');
+function describeInvalidExtraction(errors: string[]): ExtractionFailure {
+  if (!hasRenderedTurn() && errors.includes(NO_MESSAGES_ERROR)) {
+    return { ok: false, error: getMessage('error_noConversationYet'), nothingToSave: true };
   }
-  return errors.join(', ') || 'Extraction failed';
+  return extractionFailure(errors.join(', ') || 'Extraction failed');
 }
 
 /**
@@ -436,7 +452,7 @@ async function extractConversation(
 ): Promise<ConversationExtraction> {
   const extractor = getExtractor();
   if (!extractor || !extractor.canExtract()) {
-    return { ok: false, error: 'Not on a valid conversation page' };
+    return extractionFailure('Not on a valid conversation page');
   }
 
   showToast('Extracting conversation...', 'info', INFO_TOAST_DURATION);
@@ -445,7 +461,7 @@ async function extractConversation(
 
   const validation = extractor.validate(result);
   if (!validation.isValid) {
-    return { ok: false, error: describeInvalidExtraction(validation.errors) };
+    return describeInvalidExtraction(validation.errors);
   }
 
   validation.warnings.forEach(warning => {
@@ -453,7 +469,7 @@ async function extractConversation(
   });
 
   if (!result.data) {
-    return { ok: false, error: 'No conversation data extracted' };
+    return extractionFailure('No conversation data extracted');
   }
   return { ok: true, extractor, result, data: result.data };
 }
@@ -470,6 +486,15 @@ export async function handleSync(): Promise<void> {
     const settings = await getSettings();
     const enabledOutputs = getEnabledOutputs(settings);
 
+    // With no turn on screen there is usually nothing to save, and an output
+    // error would hide that. Otherwise the outputs are checked first, so a bad
+    // setting is reported before a long auto-scroll (#686).
+    const early = hasRenderedTurn() ? null : await extractConversation(settings);
+    if (early && !early.ok && early.nothingToSave) {
+      reportSyncFailure(early.error);
+      return;
+    }
+
     // Validate output configuration
     const configError = await validateOutputConfig(settings, enabledOutputs);
     if (configError) {
@@ -477,7 +502,7 @@ export async function handleSync(): Promise<void> {
       return;
     }
 
-    const extraction = await extractConversation(settings);
+    const extraction = early ?? (await extractConversation(settings));
     if (!extraction.ok) {
       reportSyncFailure(extraction.error);
       return;

@@ -19,6 +19,11 @@ changing for 3 s. Extraction runs only on click, so the button never needed the 
   `document`, `html`, `head` and `body` re-attaches the same elements, at most 20 times.
 - A sync that finds no message while no turn is on screen says so in the user's language. If a
   turn is on screen, the original error is kept, because that points at a broken selector.
+- That message takes priority over an output problem (added 2026-12-26, #686). With no turn on
+  screen, the extraction runs before the outputs are checked; it is short there, because there is
+  nothing to scroll. With a turn on screen the outputs are checked first, so a missing API key is
+  not reported only after a long auto-scroll. "No turn" alone does not decide it: an open Deep
+  Research report can be saved without one.
 
 ## Consequences
 
