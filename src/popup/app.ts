@@ -27,6 +27,12 @@ import {
   VALID_MESSAGE_FORMATS,
   DEFAULT_SCROLL_IDLE_TIMEOUT_SEC,
   DEFAULT_SCROLL_MAX_TIMEOUT_SEC,
+  DEFAULT_SYNC_BUTTON_SIZE_PX,
+  MIN_SYNC_BUTTON_SIZE_PX,
+  MAX_SYNC_BUTTON_SIZE_PX,
+  DEFAULT_SYNC_BUTTON_OFFSET_PX,
+  MIN_SYNC_BUTTON_OFFSET_PX,
+  MAX_SYNC_BUTTON_OFFSET_PX,
   DEFAULT_NOTE_SIZE_MIB,
   MIN_NOTE_SIZE_MIB,
   MAX_NOTE_SIZE_MIB,
@@ -125,6 +131,12 @@ function queryElements() {
     scrollTimeoutGroup: getElement<HTMLElement>('scrollTimeoutGroup'),
     maxNoteSizeMiB: getElement<HTMLInputElement>('maxNoteSizeMiB'),
     maxNoteSizeMiBValue: getElement<HTMLOutputElement>('maxNoteSizeMiBValue'),
+    showSyncButtonLabel: getElement<HTMLInputElement>('showSyncButtonLabel'),
+    syncButtonSizeGroup: getElement<HTMLElement>('syncButtonSizeGroup'),
+    syncButtonSizePx: getElement<HTMLInputElement>('syncButtonSizePx'),
+    syncButtonSizePxValue: getElement<HTMLOutputElement>('syncButtonSizePxValue'),
+    syncButtonOffsetPx: getElement<HTMLInputElement>('syncButtonOffsetPx'),
+    syncButtonOffsetPxValue: getElement<HTMLOutputElement>('syncButtonOffsetPxValue'),
     timezone: getElement<HTMLSelectElement>('timezone'),
     timezoneGroup: getElement<HTMLElement>('timezoneGroup'),
     testBtn: getElement<HTMLButtonElement>('testBtn'),
@@ -170,6 +182,7 @@ export async function initPopup(): Promise<void> {
 function populateForm(settings: ExtensionSettings): void {
   populateOutputOptions(settings);
   populateExtractionOptions(settings);
+  populateDisplayOptions(settings);
 
   // Update Obsidian settings section visibility
   updateObsidianSettingsVisibility();
@@ -203,6 +216,25 @@ function populateExtractionOptions(settings: ExtensionSettings): void {
   populateScrollTimeouts(settings);
   elements.maxNoteSizeMiB.value = String(settings.maxNoteSizeMiB ?? DEFAULT_NOTE_SIZE_MIB);
   updateNoteSizeLabel();
+}
+
+/** Floating sync button: label, size and height (ADR-051) */
+function populateDisplayOptions(settings: ExtensionSettings): void {
+  elements.showSyncButtonLabel.checked = settings.showSyncButtonLabel ?? true;
+  elements.syncButtonSizePx.value = String(
+    settings.syncButtonSizePx ?? DEFAULT_SYNC_BUTTON_SIZE_PX
+  );
+  elements.syncButtonOffsetPx.value = String(
+    settings.syncButtonOffsetPx ?? DEFAULT_SYNC_BUTTON_OFFSET_PX
+  );
+  updateSyncButtonControls();
+}
+
+/** The size only governs the icon-only button, so it is hidden with the label on. */
+function updateSyncButtonControls(): void {
+  setGroupVisible(elements.syncButtonSizeGroup, !elements.showSyncButtonLabel.checked);
+  elements.syncButtonSizePxValue.textContent = `${elements.syncButtonSizePx.value} px`;
+  elements.syncButtonOffsetPxValue.textContent = `${elements.syncButtonOffsetPx.value} px`;
 }
 
 /** Obsidian API settings */
@@ -265,6 +297,9 @@ function updateObsidianSettingsVisibility(): void {
 function setupEventListeners(): void {
   elements.saveBtn.addEventListener('click', handleSave);
   elements.maxNoteSizeMiB.addEventListener('input', updateNoteSizeLabel);
+  elements.showSyncButtonLabel.addEventListener('change', updateSyncButtonControls);
+  elements.syncButtonSizePx.addEventListener('input', updateSyncButtonControls);
+  elements.syncButtonOffsetPx.addEventListener('input', updateSyncButtonControls);
   elements.testBtn.addEventListener('click', handleTest);
 
   // Output destination checkbox listeners
@@ -471,13 +506,18 @@ function collectSettings(): ExtensionSettings {
     flattenLargeCallouts: elements.flattenLargeCallouts.checked,
     maxCalloutLines: parseCalloutLines(elements.maxCalloutLines.value),
     ...collectLimits(),
+    showSyncButtonLabel: elements.showSyncButtonLabel.checked,
   };
 }
 
 /** The bounded numeric settings, each clamped to its own range. */
 function collectLimits(): Pick<
   ExtensionSettings,
-  'scrollIdleTimeoutSec' | 'scrollMaxTimeoutSec' | 'maxNoteSizeMiB'
+  | 'scrollIdleTimeoutSec'
+  | 'scrollMaxTimeoutSec'
+  | 'maxNoteSizeMiB'
+  | 'syncButtonSizePx'
+  | 'syncButtonOffsetPx'
 > {
   return {
     scrollIdleTimeoutSec: parseIntInRange(
@@ -497,6 +537,18 @@ function collectLimits(): Pick<
       MIN_NOTE_SIZE_MIB,
       MAX_NOTE_SIZE_MIB,
       DEFAULT_NOTE_SIZE_MIB
+    ),
+    syncButtonSizePx: parseIntInRange(
+      elements.syncButtonSizePx.value,
+      MIN_SYNC_BUTTON_SIZE_PX,
+      MAX_SYNC_BUTTON_SIZE_PX,
+      DEFAULT_SYNC_BUTTON_SIZE_PX
+    ),
+    syncButtonOffsetPx: parseIntInRange(
+      elements.syncButtonOffsetPx.value,
+      MIN_SYNC_BUTTON_OFFSET_PX,
+      MAX_SYNC_BUTTON_OFFSET_PX,
+      DEFAULT_SYNC_BUTTON_OFFSET_PX
     ),
   };
 }

@@ -68,6 +68,7 @@ const SWITCH_IDS = [
   'enableToolContent',
   'enableImageExport',
   'flattenLargeCallouts',
+  'showSyncButtonLabel',
 ];
 
 function buildPopupDom(): void {
@@ -90,6 +91,12 @@ function buildPopupDom(): void {
       </div>
       <input type="range" id="maxNoteSizeMiB" min="1" max="16" step="1" />
       <output id="maxNoteSizeMiBValue"></output>
+      <div id="syncButtonSizeGroup">
+        <input type="range" id="syncButtonSizePx" min="28" max="44" step="4" />
+        <output id="syncButtonSizePxValue"></output>
+      </div>
+      <input type="range" id="syncButtonOffsetPx" min="20" max="300" step="10" />
+      <output id="syncButtonOffsetPxValue"></output>
     </section>
     ${switches}
     <select id="messageFormat">
@@ -616,6 +623,63 @@ describe('note size setting (issue #467)', () => {
     el<HTMLInputElement>('maxNoteSizeMiB').value = '99';
 
     expect(await saveAndRead()).toMatchObject({ maxNoteSizeMiB: 16 });
+  });
+});
+
+describe('sync button label toggle', () => {
+  async function initWith(extra: Partial<ExtensionSettings>): Promise<HTMLInputElement> {
+    buildPopupDom();
+    vi.mocked(getSettingsOrThrow).mockResolvedValue({ ...storedSettings, ...extra });
+    await initPopup();
+    return el<HTMLInputElement>('showSyncButtonLabel');
+  }
+
+  it('is on for settings written before the field existed', async () => {
+    const toggle = await initWith({});
+    expect(toggle.checked).toBe(true);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('shows stored size and height, and saves moved sliders', async () => {
+    await initWith({ showSyncButtonLabel: false, syncButtonSizePx: 28, syncButtonOffsetPx: 90 });
+    expect(el('syncButtonSizePxValue').textContent).toBe('28 px');
+    expect(el('syncButtonOffsetPxValue').textContent).toBe('90 px');
+
+    const offset = el<HTMLInputElement>('syncButtonOffsetPx');
+    offset.value = '150';
+    offset.dispatchEvent(new Event('input'));
+    expect(el('syncButtonOffsetPxValue').textContent).toBe('150 px');
+
+    vi.mocked(saveSettings).mockClear();
+    vi.mocked(saveSettings).mockResolvedValue(undefined);
+    el('saveBtn').click();
+    await vi.waitFor(() =>
+      expect(saveSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ syncButtonSizePx: 28, syncButtonOffsetPx: 150 })
+      )
+    );
+  });
+
+  it('offers the size only while the label is off', async () => {
+    const toggle = await initWith({ showSyncButtonLabel: true });
+    const shownWithLabel = el('syncButtonSizeGroup').outerHTML.split('>')[0];
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change'));
+    expect(el('syncButtonSizeGroup').outerHTML.split('>')[0]).not.toBe(shownWithLabel);
+  });
+
+  it('reflects a stored false and saves the chosen value', async () => {
+    const toggle = await initWith({ showSyncButtonLabel: false });
+    expect(toggle.checked).toBe(false);
+
+    vi.mocked(saveSettings).mockClear();
+    vi.mocked(saveSettings).mockResolvedValue(undefined);
+    el('saveBtn').click();
+    await vi.waitFor(() =>
+      expect(saveSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ showSyncButtonLabel: false })
+      )
+    );
   });
 });
 

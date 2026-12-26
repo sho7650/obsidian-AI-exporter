@@ -201,6 +201,71 @@
               </div>
             </section>
 
+            <!-- Display -->
+            <section class="section">
+              <h2 data-i18n="settings_display">Display</h2>
+              <div class="toggle-list">
+                <label class="toggle-row">
+                  <span class="toggle-icon">🏷️</span>
+                  <span class="toggle-label">
+                    <span data-i18n="settings_showSyncButtonLabel">Show sync button label</span>
+                    <span class="toggle-sublabel" data-i18n="settings_showSyncButtonLabelHelp">
+                      Turn off for a smaller, icon-only button on AI pages
+                    </span>
+                  </span>
+                  <span class="toggle-switch">
+                    <input
+                      type="checkbox"
+                      id="showSyncButtonLabel"
+                      role="switch"
+                      aria-checked="true"
+                      checked
+                    />
+                    <span class="slider" aria-hidden="true"></span>
+                  </span>
+                </label>
+              </div>
+
+              <div id="syncButtonSizeGroup">
+                <div class="form-group">
+                  <label for="syncButtonSizePx" data-i18n="settings_syncButtonSize"
+                    >Icon button size</label
+                  >
+                  <div class="range-row">
+                    <input
+                      type="range"
+                      id="syncButtonSizePx"
+                      min="28"
+                      max="44"
+                      step="4"
+                      value="32"
+                    />
+                    <output id="syncButtonSizePxValue" for="syncButtonSizePx">32 px</output>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="syncButtonOffsetPx" data-i18n="settings_syncButtonOffset"
+                  >Button height from the bottom</label
+                >
+                <div class="range-row">
+                  <input
+                    type="range"
+                    id="syncButtonOffsetPx"
+                    min="20"
+                    max="300"
+                    step="10"
+                    value="20"
+                  />
+                  <output id="syncButtonOffsetPxValue" for="syncButtonOffsetPx">20 px</output>
+                </div>
+                <p class="help" data-i18n="settings_syncButtonOffsetHelp">
+                  Raise the button if it covers the send or stop button.
+                </p>
+              </div>
+            </section>
+
             <!-- Obsidian API Settings -->
             <section class="section" id="obsidianSettings">
               <h2 data-i18n="settings_title">Settings</h2>

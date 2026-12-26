@@ -8,6 +8,8 @@ import {
   SUCCESS_TOAST_DURATION,
   ERROR_TOAST_DURATION,
   WARNING_TOAST_DURATION,
+  DEFAULT_SYNC_BUTTON_SIZE_PX,
+  DEFAULT_SYNC_BUTTON_OFFSET_PX,
 } from '../lib/constants';
 import { getMessage } from '../lib/i18n';
 
@@ -17,11 +19,30 @@ import { getMessage } from '../lib/i18n';
  */
 const TOAST_ANIMATION_MS = 300;
 
+/** Icon-only state. Prefixed: the host page's own CSS applies to this button too. */
+const ICON_ONLY_CLASS = 'g2o-icon-only';
+
+const APPEARANCE_STYLE_ID = 'g2o-appearance';
+
 // CSS styles for UI components
 const STYLES = `
+  /* User-chosen size and height (ADR-051); applySyncButtonAppearance() sets the
+     two inputs. The toast and the detail panel sit above the button, so they
+     share its position. 220px stays free above it for them in short windows. */
+  #g2o-sync-anchor,
+  #g2o-sync-detail,
+  .g2o-toast {
+    --g2o-size: var(--g2o-user-size, ${DEFAULT_SYNC_BUTTON_SIZE_PX}px);
+    --g2o-bottom: clamp(
+      20px,
+      var(--g2o-user-offset, ${DEFAULT_SYNC_BUTTON_OFFSET_PX}px),
+      calc(100vh - 220px)
+    );
+  }
+
   #g2o-sync-anchor {
     position: fixed;
-    bottom: 20px;
+    bottom: var(--g2o-bottom);
     right: 20px;
     z-index: 10000;
   }
@@ -59,6 +80,47 @@ const STYLES = `
     transform: none;
   }
 
+  /* Icon-only mode (ADR-051). The label is hidden visually, not removed, so it
+     stays the button's accessible name; being out of flow, it adds no gap.
+     The size is fixed because the icon and the spinner differ in height. */
+  #g2o-sync-button.g2o-icon-only {
+    box-sizing: border-box;
+    justify-content: center;
+    width: var(--g2o-size);
+    height: var(--g2o-size);
+    padding: 0;
+    border-radius: calc(var(--g2o-size) * 0.27);
+  }
+
+  #g2o-sync-button.g2o-icon-only .icon {
+    font-size: calc(var(--g2o-size) * 0.45);
+    line-height: 1;
+  }
+
+  #g2o-sync-button.g2o-icon-only .spinner {
+    box-sizing: border-box;
+    width: calc(var(--g2o-size) * 0.45);
+    height: calc(var(--g2o-size) * 0.45);
+  }
+
+  /* The full-size badge would cover most of a small button. */
+  #g2o-sync-button.g2o-icon-only ~ #g2o-sync-badge {
+    box-sizing: border-box;
+    width: max(16px, calc(var(--g2o-size) * 0.45));
+    height: max(16px, calc(var(--g2o-size) * 0.45));
+    border-width: 1px;
+    font-size: 10px;
+  }
+
+  #g2o-sync-button.g2o-icon-only .text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   #g2o-sync-button .icon {
     font-size: 16px;
   }
@@ -78,7 +140,7 @@ const STYLES = `
 
   .g2o-toast {
     position: fixed;
-    bottom: 80px;
+    bottom: calc(var(--g2o-bottom) + 60px);
     right: 20px;
     z-index: 10001;
     display: flex;
@@ -185,11 +247,12 @@ const STYLES = `
 
   #g2o-sync-detail {
     position: fixed;
-    bottom: 76px;
+    bottom: calc(var(--g2o-bottom) + 56px);
     right: 20px;
     z-index: 10002;
     max-width: 320px;
-    max-height: 50vh;
+    max-height: min(50vh, calc(100vh - var(--g2o-bottom) - 72px));
+    box-sizing: border-box;
     overflow-y: auto;
     padding: 14px 16px;
     background: white;
@@ -243,20 +306,20 @@ const STYLES = `
   #g2o-sync-detail .g2o-detail-dismiss:hover { background: #f3f4f6; }
 `;
 
-let styleInjected = false;
+let styleElement: HTMLStyleElement | null = null;
 let currentToast: HTMLDivElement | null = null;
 
 /**
  * Inject CSS styles into the page
  */
 function injectStyles(): void {
-  if (styleInjected) return;
+  if (styleElement?.isConnected) return;
 
   const style = document.createElement('style');
   style.id = 'g2o-styles';
   style.textContent = STYLES;
   document.head.appendChild(style);
-  styleInjected = true;
+  styleElement = style;
 }
 
 /**
@@ -312,6 +375,105 @@ export function injectSyncButton(onClick: () => void): HTMLButtonElement {
   return button;
 }
 
+/** Stop restoring after this many removals, so we never fight the page forever. */
+const MAX_REMOUNTS = 20;
+
+/**
+ * Put the button back if the page removes it (ADR-052).
+ *
+ * The button is injected while the page may still be starting up, and a
+ * framework that re-renders the whole document discards nodes it does not know.
+ * The same elements are re-attached, so handlers, badge and state survive.
+ *
+ * @returns stops watching
+ */
+export function keepSyncButtonMounted(): () => void {
+  const anchor = ensureSyncAnchor();
+  const styles = [styleElement, document.getElementById(APPEARANCE_STYLE_ID)].filter(
+    element => element !== null
+  );
+  let remounts = 0;
+
+  const observer = new MutationObserver(() => {
+    // Mid-replacement the new head or body may not exist yet; its arrival fires again.
+    if (!document.head || !document.body) {
+      observe();
+      return;
+    }
+    const lostStyles = styles.filter(element => !element.isConnected);
+    if (anchor.isConnected && lostStyles.length === 0) return;
+
+    if (++remounts > MAX_REMOUNTS) {
+      observer.disconnect();
+      console.warn('[G2O] The page keeps removing the sync button; giving up');
+      return;
+    }
+    document.head.append(...lostStyles);
+    if (!anchor.isConnected) document.body.appendChild(anchor);
+    observe();
+  });
+
+  // Direct children only: cheap, and enough to see html, head, body or us go.
+  function observe(): void {
+    observer.disconnect();
+    for (const node of [document, document.documentElement, document.head, document.body]) {
+      if (node) observer.observe(node, { childList: true });
+    }
+  }
+  observe();
+  return () => observer.disconnect();
+}
+
+/** Set the label, mirrored into the tooltip while the label itself is hidden. */
+function setButtonText(button: HTMLButtonElement, label: string): void {
+  const text = button.querySelector('.text');
+  if (text) text.textContent = label;
+  if (button.classList.contains(ICON_ONLY_CLASS)) button.title = label;
+}
+
+/** How the user wants the sync button to look (ADR-051). */
+export interface SyncButtonAppearance {
+  /** Show the label, or shrink the button to its icon. */
+  labelVisible: boolean;
+  /** Side of the icon-only button, in px. */
+  sizePx: number;
+  /** Distance from the bottom of the window, in px. */
+  offsetPx: number;
+}
+
+/**
+ * Apply the user's size, height and label choice (ADR-051).
+ * Safe to call at any time, including while a sync is running.
+ */
+export function applySyncButtonAppearance(appearance: SyncButtonAppearance): void {
+  // A style element of our own rather than inline styles on the page's root:
+  // the toast and the panel are created later and have to pick the values up.
+  let style = document.getElementById(APPEARANCE_STYLE_ID);
+  if (!style) {
+    style = document.createElement('style');
+    style.id = APPEARANCE_STYLE_ID;
+    document.head.appendChild(style);
+  }
+  style.textContent = `#g2o-sync-anchor, #g2o-sync-detail, .g2o-toast {
+    --g2o-user-size: ${Number(appearance.sizePx)}px;
+    --g2o-user-offset: ${Number(appearance.offsetPx)}px;
+  }`;
+
+  setSyncButtonLabelVisible(appearance.labelVisible);
+}
+
+function setSyncButtonLabelVisible(visible: boolean): void {
+  const button = document.getElementById('g2o-sync-button') as HTMLButtonElement | null;
+  if (!button) return;
+
+  button.classList.toggle(ICON_ONLY_CLASS, !visible);
+  if (visible) {
+    button.removeAttribute('title');
+  } else {
+    button.title = button.querySelector('.text')?.textContent ?? '';
+  }
+}
+
 /**
  * Set button loading state
  */
@@ -322,7 +484,6 @@ export function setButtonLoading(loading: boolean): void {
   button.disabled = loading;
 
   const icon = button.querySelector('.icon');
-  const text = button.querySelector('.text');
 
   if (loading) {
     if (icon) {
@@ -330,7 +491,7 @@ export function setButtonLoading(loading: boolean): void {
       spinner.className = 'spinner';
       icon.replaceWith(spinner);
     }
-    if (text) text.textContent = getMessage('ui_syncing');
+    setButtonText(button, getMessage('ui_syncing'));
   } else {
     const spinner = button.querySelector('.spinner');
     if (spinner) {
@@ -339,7 +500,7 @@ export function setButtonLoading(loading: boolean): void {
       newIcon.textContent = '📥';
       spinner.replaceWith(newIcon);
     }
-    if (text) text.textContent = getMessage('ui_syncButton');
+    setButtonText(button, getMessage('ui_syncButton'));
   }
 }
 

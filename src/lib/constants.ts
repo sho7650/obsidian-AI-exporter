@@ -138,14 +138,8 @@ export const WARNING_TOAST_DURATION = 5000;
 /** Info toast duration (milliseconds) */
 export const INFO_TOAST_DURATION = 2000;
 
-/** Auto-save check interval (milliseconds) */
-export const AUTO_SAVE_CHECK_INTERVAL = 10000;
-
 /** Event throttle delay (milliseconds) */
 export const EVENT_THROTTLE_DELAY = 1000;
-
-/** Debounce delay for MutationObserver callback (milliseconds) */
-export const MUTATION_DEBOUNCE_DELAY = 100;
 
 /**
  * How often the sync-status badge checks whether the conversation changed
@@ -296,6 +290,17 @@ export const MIN_NOTE_SIZE_MIB = 1;
  * MAX_TOTAL_IMAGE_DATA_LENGTH (48 MiB), and 48 + 16 = 64.
  */
 export const MAX_NOTE_SIZE_MIB = 16;
+
+/** Side of the icon-only sync button, in px (ADR-051). */
+export const DEFAULT_SYNC_BUTTON_SIZE_PX = 32;
+/** Below this the icon is hard to make out (user feedback on 24px). */
+export const MIN_SYNC_BUTTON_SIZE_PX = 28;
+export const MAX_SYNC_BUTTON_SIZE_PX = 44;
+
+/** Distance from the bottom of the window to the sync button, in px (ADR-051). */
+export const DEFAULT_SYNC_BUTTON_OFFSET_PX = 20;
+export const MIN_SYNC_BUTTON_OFFSET_PX = 20;
+export const MAX_SYNC_BUTTON_OFFSET_PX = 300;
 
 /** Number of consecutive unchanged element counts to consider loading complete */
 export const SCROLL_STABILITY_THRESHOLD = 3;

@@ -12,16 +12,21 @@ import { ChatGPTExtractor } from './extractors/chatgpt';
 import { PerplexityExtractor } from './extractors/perplexity';
 import { NotebookLMExtractor } from './extractors/notebooklm';
 import { CONVERSATION_CONTAINER_SELECTOR } from './extractors/selectors/ready';
+import { NO_MESSAGES_ERROR } from './extractors/extraction-result';
 import { extractErrorMessage } from '../lib/error-utils';
+import { getMessage } from '../lib/i18n';
 import type { IConversationExtractor } from '../lib/types';
 import { conversationToNote } from './markdown';
 import {
   injectSyncButton,
+  keepSyncButtonMounted,
   setButtonLoading,
+  applySyncButtonAppearance,
   showSuccessToast,
   showErrorToast,
   showWarningToast,
   showToast,
+  type SyncButtonAppearance,
 } from './ui';
 import { showSyncBadge, clearSyncBadge } from './ui-badge';
 import { buildSyncStatus, buildFailedSyncStatus, type SyncStatus } from './sync-status';
@@ -29,10 +34,10 @@ import { startConversationWatcher, type StopWatching } from './conversation-watc
 import { startNewMessageWatcher } from './message-watcher';
 import { sendMessage, isMultiOutputResponse, describeUnexpectedResponse } from '../lib/messaging';
 import {
-  AUTO_SAVE_CHECK_INTERVAL,
+  DEFAULT_SYNC_BUTTON_OFFSET_PX,
+  DEFAULT_SYNC_BUTTON_SIZE_PX,
   EVENT_THROTTLE_DELAY,
   INFO_TOAST_DURATION,
-  MUTATION_DEBOUNCE_DELAY,
 } from '../lib/constants';
 import type {
   AIPlatform,
@@ -48,25 +53,6 @@ import { platformForHost } from '../lib/platform-registry';
 import { throttle } from '../lib/throttle';
 
 /**
- * Platform-specific main content container selectors for optimized observation.
- * Keyed by AIPlatform so the compiler enforces an entry per platform (ADR-014).
- *
- * Each list is tried in order, falling back to document.body. The former
- * second entries (`#app-container` for the Google properties, `#__next` for the
- * React ones) were verified absent on all five platforms in 2026-07 — and they
- * could only ever be consulted when `<main>` is missing, which is precisely
- * when they are missing too. They are dropped rather than left as reassurance
- * that does nothing; the document.body fallback below is the real safety net.
- */
-const PLATFORM_ROOT_SELECTORS: Record<AIPlatform, string[]> = {
-  gemini: ['main'],
-  claude: ['main'],
-  chatgpt: ['main'],
-  perplexity: ['main'],
-  notebooklm: ['main'],
-};
-
-/**
  * Extractor constructors per platform. Lives here (not in the lib registry)
  * so lib/ stays free of content-layer imports (ADR-014).
  */
@@ -77,86 +63,6 @@ const EXTRACTOR_CONSTRUCTORS: Record<AIPlatform, new () => IConversationExtracto
   perplexity: PerplexityExtractor,
   notebooklm: NotebookLMExtractor,
 };
-
-/**
- * Get the optimal observation root for the current platform
- * Falls back to document.body if no platform-specific root is found
- */
-function getObservationRoot(): Element {
-  const platform = platformForHost(window.location.hostname);
-  const selectors = platform ? PLATFORM_ROOT_SELECTORS[platform] : undefined;
-
-  if (selectors) {
-    for (const selector of selectors) {
-      const element = document.querySelector(selector);
-      if (element) {
-        console.debug(`[G2O] Using optimized observation root: ${selector}`);
-        return element;
-      }
-    }
-  }
-
-  return document.body;
-}
-
-/**
- * Wait for conversation container to appear (L-03)
- * Uses MutationObserver with debouncing instead of fixed timeout
- *
- * Performance optimizations:
- * - Observes platform-specific root instead of document.body (P-1)
- * - Debouncing prevents excessive DOM queries during rapid mutation bursts
- */
-function waitForConversationContainer(): Promise<void> {
-  return new Promise(resolve => {
-    // Check if already exists
-    const existing = document.querySelector(CONVERSATION_CONTAINER_SELECTOR);
-    if (existing) {
-      resolve();
-      return;
-    }
-
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-
-    // Debounced check function
-    const checkForContainer = (obs: MutationObserver) => {
-      const container = document.querySelector(CONVERSATION_CONTAINER_SELECTOR);
-      if (container) {
-        obs.disconnect();
-        if (debounceTimer) {
-          window.clearTimeout(debounceTimer);
-        }
-        resolve();
-      }
-    };
-
-    // Use MutationObserver to watch for container with debouncing
-    const observer = new MutationObserver((_mutations, obs) => {
-      // Clear previous debounce timer
-      if (debounceTimer) {
-        window.clearTimeout(debounceTimer);
-      }
-      // Schedule check after debounce delay
-      debounceTimer = setTimeout(() => checkForContainer(obs), MUTATION_DEBOUNCE_DELAY);
-    });
-
-    // P-1: Observe platform-specific root instead of document.body for better performance
-    const observationRoot = getObservationRoot();
-    observer.observe(observationRoot, {
-      childList: true,
-      subtree: true,
-    });
-
-    // Fallback timeout
-    setTimeout(() => {
-      observer.disconnect();
-      if (debounceTimer) {
-        window.clearTimeout(debounceTimer);
-      }
-      resolve();
-    }, AUTO_SAVE_CHECK_INTERVAL);
-  });
-}
 
 /**
  * Get the appropriate extractor for the current page
@@ -204,13 +110,86 @@ export async function initialize(): Promise<void> {
 
   console.info(`[G2O] Using ${extractor.platform} extractor`);
 
-  // Wait for conversation container (L-03)
-  await waitForConversationContainer();
-
   // Apply throttle to sync handler (NEW-06)
   const throttledHandleSync = throttle(handleSync, EVENT_THROTTLE_DELAY);
-  injectSyncButton(throttledHandleSync);
+  let mounted = false;
+  await watchButtonAppearance(appearance => {
+    if (!mounted) {
+      injectSyncButton(throttledHandleSync);
+      applySyncButtonAppearance(appearance ?? DEFAULT_APPEARANCE);
+      keepSyncButtonMounted();
+      mounted = true;
+    } else if (appearance) {
+      applySyncButtonAppearance(appearance);
+    }
+  });
   console.info('[G2O] Sync button injected');
+}
+
+/** Used when settings cannot be read. */
+const DEFAULT_APPEARANCE: SyncButtonAppearance = {
+  labelVisible: true,
+  sizePx: DEFAULT_SYNC_BUTTON_SIZE_PX,
+  offsetPx: DEFAULT_SYNC_BUTTON_OFFSET_PX,
+};
+
+/**
+ * How the user wants the button to look, or null when settings cannot be
+ * read — a cosmetic preference must never keep the button off the page.
+ */
+async function readButtonAppearance(): Promise<SyncButtonAppearance | null> {
+  try {
+    const settings = await getSettings();
+    // The worker's rejection envelope carries none of the settings.
+    if (typeof settings.showSyncButtonLabel !== 'boolean') return null;
+    return {
+      labelVisible: settings.showSyncButtonLabel,
+      sizePx: settings.syncButtonSizePx,
+      offsetPx: settings.syncButtonOffsetPx,
+    };
+  } catch (error) {
+    console.warn('[G2O] Could not read the sync button settings:', error);
+    return null;
+  }
+}
+
+/**
+ * Apply appearance changes to tabs that are already open (ADR-051).
+ *
+ * Listens on the sync area only. The global `chrome.storage.onChanged` also
+ * delivers changes to the local area, whose payload carries the API key, and
+ * this script shares a process with a third-party page.
+ *
+ * The event is only a signal: the value is re-read through the worker, which
+ * normalizes the settings and redacts the API key.
+ */
+async function watchButtonAppearance(
+  apply: (appearance: SyncButtonAppearance | null) => void
+): Promise<void> {
+  let reading = false;
+  let changedDuringRead = false;
+
+  async function refresh(): Promise<void> {
+    if (reading) {
+      changedDuringRead = true;
+      return;
+    }
+    reading = true;
+    try {
+      do {
+        changedDuringRead = false;
+        const appearance = await readButtonAppearance();
+        if (!changedDuringRead) apply(appearance);
+      } while (changedDuringRead);
+    } finally {
+      reading = false;
+    }
+  }
+
+  chrome.storage.sync.onChanged.addListener(changes => {
+    if (changes.settings) void refresh();
+  });
+  await refresh();
 }
 
 /**
@@ -435,6 +414,21 @@ type ConversationExtraction =
   | { ok: false; error: string };
 
 /**
+ * The user-facing text for an extraction that produced nothing to save.
+ *
+ * The button is on the page before the conversation is (ADR-052), so an empty
+ * result with no turn on screen usually means "too early" or "new chat". When a
+ * turn IS on screen the original error stands: that one is a broken selector.
+ */
+function describeInvalidExtraction(errors: string[]): string {
+  const nothingRendered = !document.querySelector(CONVERSATION_CONTAINER_SELECTOR);
+  if (nothingRendered && errors.includes(NO_MESSAGES_ERROR)) {
+    return getMessage('error_noConversationYet');
+  }
+  return errors.join(', ') || 'Extraction failed';
+}
+
+/**
  * Extract the current conversation and validate it, logging any warnings.
  */
 async function extractConversation(
@@ -451,7 +445,7 @@ async function extractConversation(
 
   const validation = extractor.validate(result);
   if (!validation.isValid) {
-    return { ok: false, error: validation.errors.join(', ') || 'Extraction failed' };
+    return { ok: false, error: describeInvalidExtraction(validation.errors) };
   }
 
   validation.warnings.forEach(warning => {

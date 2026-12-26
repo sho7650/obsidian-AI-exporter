@@ -22,6 +22,14 @@ const chromeMock = {
     sync: {
       get: vi.fn(),
       set: vi.fn(),
+      onChanged: {
+        addListener: vi.fn(),
+      },
+    },
+    // Global event: also delivers local-area changes, which carry the API key.
+    // Present so tests can assert that content scripts never subscribe to it.
+    onChanged: {
+      addListener: vi.fn(),
     },
   },
   i18n: {

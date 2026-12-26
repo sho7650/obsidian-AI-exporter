@@ -203,7 +203,7 @@ export class ChatGPTExtractor extends BaseExtractor {
    */
   extractMessages(): ConversationMessage[] {
     const entries = this.harvestWindow();
-    if (entries.length === 0) {
+    if (entries.length === 0 && window.location.pathname !== '/') {
       console.warn('[G2O] No conversation turns found with primary selectors');
     }
     return entries.map((entry, index) => ({ ...entry.value, index }));

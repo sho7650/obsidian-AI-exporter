@@ -19,7 +19,9 @@ import {
 
 vi.mock('../../src/content/ui', () => ({
   injectSyncButton: vi.fn(),
+  keepSyncButtonMounted: vi.fn(),
   setButtonLoading: vi.fn(),
+  applySyncButtonAppearance: vi.fn(),
   showSuccessToast: vi.fn(),
   showErrorToast: vi.fn(),
   showWarningToast: vi.fn(),
@@ -61,7 +63,9 @@ vi.mock('../../src/content/message-watcher', () => ({
 
 import {
   injectSyncButton,
+  keepSyncButtonMounted,
   setButtonLoading,
+  applySyncButtonAppearance,
   showSuccessToast,
   showErrorToast,
   showWarningToast,
@@ -180,53 +184,147 @@ describe('content/bootstrap', () => {
     });
   });
 
-  describe('conversation container waiting', () => {
-    it('initializes once the container appears via MutationObserver', async () => {
-      setGeminiLocation('abc123def456');
-      // Observation root (main) exists, but no conversation container yet
-      loadFixture('<main id="root"></main>');
+  describe('sync button label setting', () => {
+    type StorageListener = (changes: Record<string, unknown>) => void;
 
-      const pending = initialize();
-      expect(injectSyncButton).not.toHaveBeenCalled();
+    function storageListener(): StorageListener {
+      return vi.mocked(chrome.storage.sync.onChanged.addListener).mock
+        .calls[0][0] as unknown as StorageListener;
+    }
 
-      // Container arrives later (lazy render)
-      document.querySelector('main')!.innerHTML = createGeminiConversationDOM([
-        { role: 'user', content: 'late' },
-      ]);
-
-      await pending;
-      expect(injectSyncButton).toHaveBeenCalledTimes(1);
+    it.each([true, false])('applies showSyncButtonLabel=%s on load', async visible => {
+      mockMessaging({ settings: { showSyncButtonLabel: visible } });
+      loadGeminiConversation();
+      await initialize();
+      expect(applySyncButtonAppearance).toHaveBeenLastCalledWith(expect.objectContaining({ labelVisible: visible }));
     });
 
-    it('falls back to document.body observation without a platform root', async () => {
-      setGeminiLocation('abc123def456');
-      loadFixture('<div id="no-main"></div>'); // no <main>, no #app-container
-
-      const pending = initialize();
-      document.body.insertAdjacentHTML(
-        'beforeend',
-        createGeminiConversationDOM([{ role: 'user', content: 'late' }])
-      );
-
-      await pending;
+    it('still injects the button, with its label, when settings cannot be read', async () => {
+      vi.mocked(sendMessage).mockRejectedValue(new Error('worker gone'));
+      loadGeminiConversation();
+      await initialize();
       expect(injectSyncButton).toHaveBeenCalledTimes(1);
+      expect(applySyncButtonAppearance).toHaveBeenLastCalledWith(expect.objectContaining({ labelVisible: true }));
     });
 
-    it('gives up waiting after the fallback timeout', async () => {
-      vi.useFakeTimers();
+    it('applies a saved change to an open tab', async () => {
+      mockMessaging({ settings: { showSyncButtonLabel: true } });
+      loadGeminiConversation();
+      await initialize();
+
+      mockMessaging({ settings: { showSyncButtonLabel: false } });
+      storageListener()({ settings: {} });
+      await vi.waitFor(() => expect(applySyncButtonAppearance).toHaveBeenLastCalledWith(expect.objectContaining({ labelVisible: false })));
+    });
+
+    it('uses the latest settings when a save overlaps the initial read', async () => {
+      mockMessaging({ settings: { showSyncButtonLabel: false } });
+      let finishInitialRead!: () => void;
+      vi.mocked(sendMessage).mockImplementationOnce(() => new Promise(resolve => {
+        finishInitialRead = () => resolve({ showSyncButtonLabel: true } as never);
+      }));
+      loadGeminiConversation();
+      const initialized = initialize();
+      storageListener()({ settings: {} });
+      finishInitialRead();
+      await initialized;
+
+      expect(injectSyncButton).toHaveBeenCalledTimes(1);
+      expect(applySyncButtonAppearance).toHaveBeenCalledTimes(1);
+      expect(applySyncButtonAppearance).toHaveBeenCalledWith(expect.objectContaining({ labelVisible: false }));
+    });
+
+    it('passes the stored size and height through', async () => {
+      mockMessaging({
+        settings: { showSyncButtonLabel: false, syncButtonSizePx: 28, syncButtonOffsetPx: 150 },
+      });
+      loadGeminiConversation();
+      await initialize();
+      expect(applySyncButtonAppearance).toHaveBeenLastCalledWith({
+        labelVisible: false,
+        sizePx: 28,
+        offsetPx: 150,
+      });
+    });
+
+    it('uses the defaults when the worker rejects the request', async () => {
+      vi.mocked(sendMessage).mockResolvedValue({ success: false, error: 'Unauthorized' } as never);
+      loadGeminiConversation();
+      await initialize();
+      expect(applySyncButtonAppearance).toHaveBeenLastCalledWith({
+        labelVisible: true,
+        sizePx: 32,
+        offsetPx: 20,
+      });
+    });
+
+    it('ignores unrelated storage changes', async () => {
+      mockMessaging({});
+      loadGeminiConversation();
+      await initialize();
+      vi.mocked(sendMessage).mockClear();
+
+      storageListener()({ other: {} });
+      expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('never subscribes to local-area changes, which carry the API key', async () => {
+      mockMessaging({});
+      loadGeminiConversation();
+      await initialize();
+
+      expect(chrome.storage.sync.onChanged.addListener).toHaveBeenCalledTimes(1);
+      expect(chrome.storage.onChanged.addListener).not.toHaveBeenCalled();
+    });
+
+    it('keeps the current look when the re-read fails', async () => {
+      mockMessaging({ settings: { showSyncButtonLabel: false } });
+      loadGeminiConversation();
+      await initialize();
+      vi.mocked(applySyncButtonAppearance).mockClear();
+
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.mocked(sendMessage).mockRejectedValue(new Error('worker gone'));
+      storageListener()({ settings: {} });
+      await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+      await Promise.resolve();
+      expect(applySyncButtonAppearance).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+  });
+
+  describe('without a rendered conversation (ADR-052)', () => {
+    it('injects the button at once instead of waiting for a conversation', async () => {
+      vi.useFakeTimers(); // any timer-based wait would hang here
       try {
+        mockMessaging({});
         setGeminiLocation('abc123def456');
-        loadFixture('<main></main>'); // container never appears
-
-        const pending = initialize();
-        await vi.advanceTimersByTimeAsync(10_000);
-        await pending;
-
-        // Initialization still completes (button injected on a bare page)
+        loadFixture('<main></main>');
+        await initialize();
         expect(injectSyncButton).toHaveBeenCalledTimes(1);
+        expect(keepSyncButtonMounted).toHaveBeenCalledTimes(1);
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('explains an early sync and saves nothing', async () => {
+      mockMessaging({});
+      setGeminiLocation('abc123def456');
+      loadFixture('<main></main>');
+      await handleSync();
+      expect(showErrorToast).toHaveBeenCalledWith('error_noConversationYet');
+      expect(sendMessage).not.toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'saveToOutputs' })
+      );
+    });
+
+    it('keeps the original error when a turn is on screen but unreadable', async () => {
+      mockMessaging({});
+      setGeminiLocation('abc123def456');
+      loadFixture('<main><div class="conversation-container"></div></main>');
+      await handleSync();
+      expect(showErrorToast).toHaveBeenCalledWith('No messages found in conversation');
     });
   });
 

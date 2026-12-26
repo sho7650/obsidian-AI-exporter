@@ -2,8 +2,9 @@
  * "A conversation has rendered" — one selector per platform, derived from the
  * group each extractor reads its turns from.
  *
- * The content script waits for this before it starts (bootstrap.ts
- * waitForConversationContainer). It used to be a hand-written list there,
+ * The content script uses this to tell "nothing rendered yet" from "rendered but
+ * not extractable" (bootstrap.ts describeInvalidExtraction, ADR-052). It used to
+ * be a hand-written list there,
  * which drifted from the extractors' selectors: it still carried
  * `article[data-turn-id]` after chatgpt.ts had recorded that variant as dead
  * (2026-07). Deriving the list keeps a selector repair in one place.
