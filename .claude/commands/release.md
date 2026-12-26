@@ -107,10 +107,12 @@ Commit using a heredoc to ensure proper multi-line formatting:
 git commit -m "$(cat <<'EOF'
 {type}: {description}
 
-Co-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>
+{attribution trailer from the current session's instructions}
 EOF
 )"
 ```
+
+Use the attribution trailer exactly as the current session's instructions give it. If they give none, leave the line out. Never copy a model name from an older commit or from this file.
 
 **If the commit fails** (e.g., commitlint hook rejects the message):
 1. Analyze the error message
