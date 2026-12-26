@@ -95,6 +95,8 @@ export const CONTENT_REQUIRED: readonly { group: string; name: string }[] = [
   { group: 'SELECTORS', name: 'modelResponse' },
   { group: 'SELECTORS', name: 'assistantMessage' },
   { group: 'SELECTORS', name: 'responseContent' },
+  // Perplexity's report body, mounted when its card is opened (#463).
+  { group: 'DEEP_RESEARCH_SELECTORS', name: 'reportProse' },
 ];
 
 export class BaselineUpdateError extends Error {

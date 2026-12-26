@@ -135,6 +135,21 @@ describe('updateBaselineGroups', () => {
     expect(raw.groups.DEEP_RESEARCH_SELECTORS).toHaveLength(1);
   });
 
+  it('refuses to record a Deep Research report body that matched but is empty (#463)', () => {
+    const report = makeEntry({
+      group: 'DEEP_RESEARCH_SELECTORS',
+      name: 'reportProse',
+      selector: '.report',
+      matchCount: 1,
+      nonEmptyCount: 0,
+    });
+
+    expect(() => updateBaselineGroups(platform, { DEEP_RESEARCH_SELECTORS: [report] })).toThrow(
+      /matched-but-empty.*reportProse/
+    );
+    expect(fs.existsSync(filePath)).toBe(false);
+  });
+
   it('replaces a group wholesale on re-update (no stale entries)', () => {
     updateBaselineGroups(platform, {
       SELECTORS: [
