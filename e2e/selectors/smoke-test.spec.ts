@@ -21,8 +21,13 @@ import {
   CLAUDE_DR_SELECTORS,
   CHATGPT_SELECTORS,
   PERPLEXITY_SELECTORS,
+  PERPLEXITY_DR_SELECTORS,
   NOTEBOOKLM_SELECTORS,
 } from '../../src/content/extractors/selectors';
+import {
+  findReportCardButtons,
+  REPORT_CARD_QUERY,
+} from '../../src/content/extractors/perplexity-report-card';
 import type { SelectorGroup } from '../../src/content/extractors/selectors/types';
 import { checkAuthStatus, type AuthStatus } from './auth-check';
 import {
@@ -68,6 +73,7 @@ const READY_SELECTORS: Readonly<Record<string, string>> = {
   claude_dr: '#markdown-artifact',
   chatgpt_conv: 'div[data-turn-key]', // 2026-09 layout (issue #515)
   perplexity_conv: '.prose[data-renderer="lm"]',
+  perplexity_dr: '.prose[data-renderer="lm"]',
   notebooklm_conv: '.chat-message-pair',
 };
 
@@ -166,12 +172,42 @@ async function sampleCounts(
   );
 }
 
+/** How long the report card, and then the report, may take to appear. */
+const REPORT_TIMEOUT_MS = 15_000;
+
+/**
+ * Open the first collapsed Deep Research report (#463). Finds the card with
+ * the extractor's own function, so a card the extension can no longer see
+ * fails here.
+ */
+async function openPerplexityReport(page: Page): Promise<void> {
+  const deadline = Date.now() + REPORT_TIMEOUT_MS;
+  let button = null;
+  while (!button && Date.now() < deadline) {
+    const buttons = await page.evaluateHandle(findReportCardButtons, REPORT_CARD_QUERY);
+    button = (await buttons.getProperty('0')).asElement();
+    if (!button) await page.waitForTimeout(500);
+  }
+  if (!button) {
+    throw new Error(
+      'perplexity: no Deep Research report card found — its text or structure may have ' +
+        'changed (perplexity-report-card.ts), or PERPLEXITY_DR_URL has no report'
+    );
+  }
+  await button.click();
+  await page.waitForSelector(PERPLEXITY_DR_SELECTORS.reportProse[0], {
+    timeout: REPORT_TIMEOUT_MS,
+  });
+}
+
 async function runPlatformValidation(
   context: BrowserContext,
   platform: string,
   url: string | undefined,
   readyKey: string,
-  selectorGroups: Record<string, SelectorGroup>
+  selectorGroups: Record<string, SelectorGroup>,
+  /** Bring the page into the state to validate, once it is ready. */
+  prepare?: (page: Page) => Promise<void>
 ): Promise<void> {
   expect(url, `${platform}: URL not configured in .env.local`).toBeTruthy();
 
@@ -264,6 +300,7 @@ async function runPlatformValidation(
         }
       } else {
         resetStalls(readyKey);
+        await prepare?.(page);
       }
     }
 
@@ -474,6 +511,19 @@ test.describe('Perplexity', () => {
       {
         SELECTORS: PERPLEXITY_SELECTORS,
       }
+    );
+  });
+
+  test('deep research selectors', async () => {
+    await runPlatformValidation(
+      session.context,
+      'perplexity',
+      process.env.PERPLEXITY_DR_URL,
+      'perplexity_dr',
+      {
+        DEEP_RESEARCH_SELECTORS: PERPLEXITY_DR_SELECTORS,
+      },
+      openPerplexityReport
     );
   });
 });

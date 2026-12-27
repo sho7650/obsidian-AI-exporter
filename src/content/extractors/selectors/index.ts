@@ -24,6 +24,9 @@ export {
 
 export { SELECTORS as CHATGPT_SELECTORS } from './chatgpt';
 
-export { SELECTORS as PERPLEXITY_SELECTORS } from './perplexity';
+export {
+  SELECTORS as PERPLEXITY_SELECTORS,
+  DEEP_RESEARCH_SELECTORS as PERPLEXITY_DR_SELECTORS,
+} from './perplexity';
 
 export { SELECTORS as NOTEBOOKLM_SELECTORS } from './notebooklm';

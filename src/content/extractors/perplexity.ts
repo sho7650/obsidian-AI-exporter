@@ -11,11 +11,12 @@ import { BaseExtractor, type ScrollConfig } from './base';
 import { sanitizeHtml } from '../../lib/sanitize';
 import { isHttpUrl } from '../../lib/validation';
 import type { HarvestEntry } from '../../lib/scroll-accumulate';
-import type { ConversationMessage } from '../../lib/types';
+import type { AIPlatform, ConversationMessage, ExtractionResult } from '../../lib/types';
 import { createFootnoteRef, footnoteDefsToHtml, transformCitations } from './footnotes';
 import type { CitationTransformResult } from './footnotes';
 
-import { SELECTORS } from './selectors/perplexity';
+import { findReportCardButtons, REPORT_CARD_QUERY } from './perplexity-report-card';
+import { DEEP_RESEARCH_SELECTORS, SELECTORS } from './selectors/perplexity';
 
 /**
  * Conversation URL path; the last segment is the conversation id.
@@ -60,28 +61,6 @@ const LEGACY_USER_QUERY: readonly string[] = ['span.select-text'];
 
 /** Every user-query form, contract first, for the title fallback. */
 const USER_QUERY_ANY_LAYOUT: readonly string[] = [...SELECTORS.userQuery, ...LEGACY_USER_QUERY];
-
-/**
- * The Deep Research report body.
- *
- * Under the old layout it was inline prose inside a raised card
- * (`div.bg-raised.rounded-lg`). Since 2026-08 the report collapses to an
- * attachment card that carries NO body at all, and the report mounts only
- * after the user opens it, into a `?preview=1` side panel.
- *
- * `max-w-none` is what marks report prose under both layouts, and under both
- * it wraps the report's own `inline` prose — so matching on it alone both
- * finds the report and excludes it from the answer set, with no need to name
- * the card itself (whose class list changed from `rounded-lg` to
- * `rounded-xl` in the same rollout).
- *
- * A collapsed card matches nothing here, which is exactly right: there is no
- * report body in the DOM to extract.
- */
-const DEEP_RESEARCH_PROSE: readonly string[] = [
-  '.prose.max-w-none',
-  '.prose.dark\\:prose-invert.max-w-none',
-];
 
 /**
  * The scroller that holds the conversation (issue #532).
@@ -298,6 +277,16 @@ type TaggedElement =
 export class PerplexityExtractor extends BaseExtractor {
   readonly platform = 'perplexity';
 
+  /**
+   * Report cards seen in each slot. A card leaves the DOM with its turn while
+   * scrolling, so counting only at the end would miss it (#463).
+   */
+  private reportCardsBySlot = new Map<number, number>();
+
+  protected onExtractStart(): void {
+    this.reportCardsBySlot = new Map();
+  }
+
   // ========== ID & Title Extraction ==========
 
   /**
@@ -402,6 +391,8 @@ export class PerplexityExtractor extends BaseExtractor {
     list: Element,
     unslottedId: (el: Element) => number
   ): HarvestEntry<ConversationMessage>[] {
+    this.recordReportCards(list);
+
     const entries: HarvestEntry<ConversationMessage>[] = [];
     const blocksInSlot = new Map<number, number>();
     let reports = 0;
@@ -431,6 +422,57 @@ export class PerplexityExtractor extends BaseExtractor {
       if (message) entries.push({ key, value: { ...message, id: key }, order });
     }
     return entries;
+  }
+
+  // ========== Collapsed Deep Research reports (issue #463) ==========
+
+  private recordReportCards(list: Element): void {
+    const mounted = new Map<number, number>();
+    for (const button of findReportCardButtons(REPORT_CARD_QUERY)) {
+      const slot = slotIndexOf(list, button);
+      mounted.set(slot, (mounted.get(slot) ?? 0) + 1);
+    }
+    for (const [slot, count] of mounted) {
+      const seen = this.reportCardsBySlot.get(slot) ?? 0;
+      this.reportCardsBySlot.set(slot, Math.max(seen, count));
+    }
+  }
+
+  /** A card stays after its report is opened, so open reports are subtracted. */
+  private countCollapsedReports(): number {
+    const cards =
+      this.reportCardsBySlot.size > 0
+        ? [...this.reportCardsBySlot.values()].reduce((sum, count) => sum + count, 0)
+        : findReportCardButtons(REPORT_CARD_QUERY).length;
+    const open = this.queryAllWithFallback(DEEP_RESEARCH_SELECTORS.reportProse).length;
+    return Math.max(0, cards - open);
+  }
+
+  /**
+   * Warn when a report was left out. Its body is not in the DOM until the user
+   * opens the card; the extension does not open it, because that changes the
+   * page and there is no way found to change it back.
+   */
+  protected buildConversationResult(
+    messages: ConversationMessage[],
+    conversationId: string,
+    title: string,
+    source: AIPlatform
+  ): ExtractionResult {
+    const result = super.buildConversationResult(messages, conversationId, title, source);
+    const collapsed = this.countCollapsedReports();
+    if (!result.success || collapsed === 0) return result;
+
+    const one = collapsed === 1;
+    return {
+      ...result,
+      warnings: [
+        ...(result.warnings ?? []),
+        `${collapsed} Deep Research ${one ? 'report' : 'reports'} in this conversation ` +
+          `${one ? 'is' : 'are'} collapsed and ${one ? 'was' : 'were'} not exported. ` +
+          `Open ${one ? 'it' : 'them'}, then sync again. The rest of the conversation was saved.`,
+      ],
+    };
   }
 
   /** The message for one tagged element, or null when it yields no content. */
@@ -489,11 +531,13 @@ export class PerplexityExtractor extends BaseExtractor {
     // `inline` prose of its own that would otherwise be counted as an answer.
     for (const prose of this.queryAllWithFallback<HTMLElement>(SELECTORS.answerProse)) {
       if (this.isInside(prose, LEGACY_MARKDOWN_CONTENT)) continue;
-      if (this.isInside(prose, DEEP_RESEARCH_PROSE)) continue;
+      if (this.isInside(prose, DEEP_RESEARCH_SELECTORS.reportProse)) continue;
       tagged.push({ type: 'response', element: prose });
     }
 
-    for (const prose of this.queryAllWithFallback<HTMLElement>(DEEP_RESEARCH_PROSE)) {
+    for (const prose of this.queryAllWithFallback<HTMLElement>(
+      DEEP_RESEARCH_SELECTORS.reportProse
+    )) {
       tagged.push({ type: 'report', element: prose });
     }
 
@@ -550,8 +594,8 @@ export class PerplexityExtractor extends BaseExtractor {
    * Extract Deep Research report content from the report prose element.
    *
    * The `max-w-none` prose is the report's outer wrapper; the rendered body is
-   * an inner prose inside it under both the inline-card layout and the
-   * `?preview=1` panel, so the inner element is preferred and the wrapper is
+   * an inner prose inside it under both the inline-card layout and the side
+   * panel, so the inner element is preferred and the wrapper is
    * the fallback. Citations are converted to footnotes the same way as normal
    * answers.
    */

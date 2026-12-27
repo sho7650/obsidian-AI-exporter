@@ -74,3 +74,19 @@ export const SELECTORS = {
     'span.citation', // Residual citation pill after modern pass (MEDIUM)
   ],
 } as const satisfies SelectorGroup;
+
+/**
+ * Deep Research report. A group of its own, because the report mounts only
+ * after the user opens its card: these cannot match a freshly loaded page, and
+ * a zero match in SELECTORS would block the conversation baseline (#402). The
+ * live test opens the card first (#463).
+ */
+export const DEEP_RESEARCH_SELECTORS = {
+  // `max-w-none` marks report prose in both the old inline card and the side
+  // panel, and wraps the report's own `inline` prose, so it both finds the
+  // report and keeps it out of the answers.
+  reportProse: [
+    '.prose.max-w-none', // Report wrapper (HIGH)
+    '.prose.dark\\:prose-invert.max-w-none', // With the theme class (MEDIUM)
+  ],
+} as const satisfies SelectorGroup;

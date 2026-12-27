@@ -93,3 +93,25 @@ had open on screen.
 - The live run went from 54.6s (1 failed) to 6.0s (passed); the whole suite from 1.6m to 44.8s.
 - `DES-004` §4.1 still describes the original 2025 placeholder-pairing design. It is historical from
   this point on; this ADR and the selector module are the current source of truth.
+
+## Update 2026-12-26: a collapsed report is reported (#463)
+
+Measured live again through the CDP daemon:
+
+- Opening the card no longer changes the URL; there is no `?preview=1`.
+- The card stays in its answer after the report is opened, and reloading the page collapses the
+  report again.
+
+A sync that leaves a report out now warns and names the way to get it: open it, then sync again.
+The rest of the conversation is saved.
+
+- `findReportCardButtons()` recognizes a card by its text, "Deep research report", inside the
+  conversation scroller, outside written content, and next to a labelled button. The text is
+  English only; under another UI language there is no warning, as before.
+- Because the card stays, collapsed reports are the cards minus the open reports. Cards are counted
+  per slot while scrolling, since a card leaves the DOM with its turn (ADR-053).
+- The extension does not open the card itself. That changes the page, and no way to close the panel
+  was found.
+- The report selectors moved from `perplexity.ts` to a group of their own,
+  `DEEP_RESEARCH_SELECTORS`. The live test opens the card before validating them, so they are now
+  under the contract without blocking the conversation baseline.
