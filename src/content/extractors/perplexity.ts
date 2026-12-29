@@ -451,7 +451,8 @@ export class PerplexityExtractor extends BaseExtractor {
   /**
    * Warn when a report was left out. Its body is not in the DOM until the user
    * opens the card; the extension does not open it, because that changes the
-   * page and there is no way found to change it back.
+   * page and there is no way found to change it back. The flag tells the save
+   * step the same thing, so it can protect a note that has the report (ADR-054).
    */
   protected buildConversationResult(
     messages: ConversationMessage[],
@@ -461,11 +462,12 @@ export class PerplexityExtractor extends BaseExtractor {
   ): ExtractionResult {
     const result = super.buildConversationResult(messages, conversationId, title, source);
     const collapsed = this.countCollapsedReports();
-    if (!result.success || collapsed === 0) return result;
+    if (!result.success || !result.data || collapsed === 0) return result;
 
     const one = collapsed === 1;
     return {
       ...result,
+      data: { ...result.data, hasCollapsedReport: true },
       warnings: [
         ...(result.warnings ?? []),
         `${collapsed} Deep Research ${one ? 'report' : 'reports'} in this conversation ` +

@@ -1352,6 +1352,7 @@ describe('PerplexityExtractor', () => {
         'assistant',
       ]);
       expect(result.warnings).toEqual([WARNING]);
+      expect(result.data?.hasCollapsedReport).toBe(true);
     });
 
     it('counts every collapsed report', async () => {
@@ -1373,6 +1374,7 @@ describe('PerplexityExtractor', () => {
       expect(result.data?.messages).toHaveLength(5);
       expect(result.data?.messages[4].content).toContain('the report body');
       expect(result.warnings).toBeUndefined();
+      expect(result.data).not.toHaveProperty('hasCollapsedReport');
     });
 
     it('stays silent when the conversation has no report', async () => {
@@ -1382,6 +1384,7 @@ describe('PerplexityExtractor', () => {
 
       expect(result.data?.messages).toHaveLength(2);
       expect(result.warnings).toBeUndefined();
+      expect(result.data).not.toHaveProperty('hasCollapsedReport');
     });
 
     it('does not take the same words in a question or an answer for a card', async () => {

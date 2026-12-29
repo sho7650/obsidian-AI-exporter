@@ -18,7 +18,9 @@ import {
   getSearchBasePath,
 } from '../lib/path-utils';
 import { lookupExistingFile, buildAppendContent, type AppendMismatch } from '../lib/append-utils';
-import { applyLineEnding } from '../lib/frontmatter-parser';
+import { hasMessageMissingFrom } from '../lib/append-anchor';
+import { applyLineEnding, parseFrontmatter } from '../lib/frontmatter-parser';
+import { countExistingMessages } from '../lib/message-counter';
 import { classifyNoteProbe, isSameConversation, type ProbeState } from '../lib/note-identity';
 import { evaluateTruncationGuard } from '../lib/truncation-guard';
 import { resolveImagesForObsidian, stripImagePlaceholders } from '../lib/image-output';
@@ -134,10 +136,18 @@ async function appendToExistingNote(
 
   const appendResult = buildAppendContent(existingContent, note, settings);
   if (appendResult === null) {
+    // Also null for a note without a readable message, where "nothing new" is
+    // not known. With nothing new, an edited note must not be refused here.
+    const isUnreadable = countExistingMessages(existingContent) === 0;
+    const reportLoss = isUnreadable ? refuseCollapsedReportLoss(note, existingContent) : null;
+    if (reportLoss) return reportLoss;
     return { success: true, isNewFile: false, messagesAppended: 0 };
   }
   if ('mismatch' in appendResult) {
     logAppendMismatch(note, appendResult);
+    // The mismatch message advises a full save, which would lose the report.
+    const reportLoss = refuseCollapsedReportLoss(note, existingContent);
+    if (reportLoss) return reportLoss;
     return { success: false, error: APPEND_REFUSED_MISMATCH };
   }
   const { frontmatter, existingBody, tail, eol } = appendResult;
@@ -295,7 +305,9 @@ async function saveFreshNote(
     });
   }
 
-  const refusal = refuseTruncatedOverwrite(note, target.existingMessageCount);
+  const refusal =
+    refuseTruncatedOverwrite(note, target.existingMessageCount) ??
+    refuseCollapsedReportLoss(note, target.existingContent);
   if (refusal) return refusal;
 
   // Nothing is written until the size check passes, images included, so a
@@ -418,6 +430,8 @@ interface WritableTarget {
   probes: readonly ProbeOutcome[];
   /** `message_count` of the note being replaced, when it had one (#449). */
   existingMessageCount?: number;
+  /** The note being replaced, as it is on disk (ADR-054). */
+  existingContent?: string;
 }
 
 /** What one candidate file name held when it was probed. */
@@ -473,6 +487,33 @@ function refuseTruncatedOverwrite(
 }
 
 /**
+ * Refuse to replace a note that holds something this capture lacks while a
+ * Deep Research report is collapsed: what is missing may be that report
+ * (ADR-054). Returns the failure to hand back, or null when the write may
+ * proceed.
+ */
+function refuseCollapsedReportLoss(
+  note: ObsidianNote,
+  existingContent: string | undefined
+): SaveResponse | null {
+  if (note.hasCollapsedReport !== true || existingContent === undefined) return null;
+  const existingBody = parseFrontmatter(existingContent)?.body ?? existingContent;
+  if (!hasMessageMissingFrom(existingBody, note.body)) return null;
+
+  console.warn('[G2O Background] Refused to overwrite: a collapsed report may be lost', {
+    id: note.frontmatter.id,
+    fileName: note.fileName,
+  });
+  return {
+    success: false,
+    error:
+      'Save cancelled: a Deep Research report in this conversation is collapsed, and the ' +
+      'existing note has content that this sync did not capture. Nothing was written. Open the ' +
+      'report, then sync again. To replace the note anyway, delete it in Obsidian first.',
+  };
+}
+
+/**
  * Find a path this note may be written to without clobbering a DIFFERENT
  * conversation (issue #327: identically-titled conversations, e.g.
  * Perplexity repeating tasks, silently overwrote each other).
@@ -510,6 +551,7 @@ async function resolveCollisionFreePath(
         renamed: attempt > 0,
         probes,
         existingMessageCount: probe.messageCount,
+        existingContent: existing ?? undefined,
       };
     }
     // Occupied by a different conversation, or holding something we cannot

@@ -10,9 +10,14 @@
  * and appends only what follows them — or refuses when it cannot tell.
  */
 import { describe, it, expect } from 'vitest';
-import { findAppendAnchor } from '../../src/lib/append-anchor';
+import { formatMessage } from '../../src/content/markdown-formatting';
+import { findAppendAnchor, hasMessageMissingFrom } from '../../src/lib/append-anchor';
 import { flattenLargeCallouts } from '../../src/lib/callout-flatten';
+import { parseFrontmatter } from '../../src/lib/frontmatter-parser';
 import { neutralizeLiveHtml } from '../../src/lib/html-gate';
+import { generateNoteContent } from '../../src/lib/note-generator';
+import { DEFAULT_SYNC_SETTINGS } from '../../src/lib/settings-schema';
+import type { TemplateOptions } from '../../src/lib/types';
 
 /** Message `key` as the writer emits it: odd keys are the user, even keys Gemini. */
 function msg(key: string, lines: readonly string[] = [`text of ${key}`]): string {
@@ -176,3 +181,154 @@ describe('findAppendAnchor', () => {
     expect(anchor).toEqual({ kind: 'found', skip: 4 });
   });
 });
+
+describe.each(['callout', 'blockquote', 'plain'] as const)(
+  'hasMessageMissingFrom, %s format (ADR-054)',
+  messageFormat => {
+    const templateOptions: TemplateOptions = {
+      ...DEFAULT_SYNC_SETTINGS.templateOptions,
+      messageFormat,
+    };
+
+    /** Messages as the extraction formats them; the user asks the ones starting with Q. */
+    const fresh = (...texts: string[]): string =>
+      texts
+        .map(text =>
+          formatMessage(
+            text,
+            text.startsWith('Q') ? 'user' : 'assistant',
+            templateOptions,
+            'perplexity'
+          )
+        )
+        .join('\n\n');
+
+    /** The same messages after the save step changed what it changes. */
+    const saved = (...texts: string[]): string => {
+      const content = generateNoteContent(
+        {
+          fileName: 'n.md',
+          frontmatter: {
+            id: 'x',
+            title: 't',
+            source: 'perplexity',
+            url: 'https://www.perplexity.ai/session/x',
+            created: '2026-12-28',
+            modified: '2026-12-28',
+            tags: [],
+            message_count: texts.length,
+          },
+          body: flattenLargeCallouts(fresh(...texts), 200),
+          contentHash: 'h',
+          images: [],
+        },
+        { ...DEFAULT_SYNC_SETTINGS, obsidianApiKey: '', templateOptions }
+      );
+      return parseFrontmatter(content)?.body ?? '';
+    };
+
+    // Tall enough to be flattened, with HTML the gate escapes.
+    const REPORT = [
+      '# Findings',
+      '',
+      ...Array.from({ length: 300 }, (_, i) => `row ${i} <b>x`),
+    ].join('\n');
+    const CODE = 'Example:\n\n```dataviewjs\ndv.pages()\n```\n\nDone';
+    const MEMO = '\n\nmy memo';
+    const BASE = ['Q1', 'A1', 'Q2', 'A2'];
+
+    it.each<[string, string, string]>([
+      ['the report', saved(...BASE, REPORT), fresh(...BASE)],
+      ['the report, in a grown conversation', saved(...BASE, REPORT), fresh(...BASE, 'Q3', 'A3')],
+      [
+        'the report, when a new answer equals its first words',
+        saved(...BASE, REPORT),
+        fresh(...BASE, 'Q3', 'Findings'),
+      ],
+      [
+        'the same, when the report is the whole answer',
+        saved('Q1', REPORT),
+        fresh('Q1', 'Q2', 'Findings'),
+      ],
+      [
+        'the same, when the question is repeated',
+        saved('Q1', REPORT),
+        fresh('Q1', 'Q1', 'Findings'),
+      ],
+      [
+        'the report, after an answer without letters',
+        saved('Q1', '---', REPORT),
+        fresh('Q1', '---'),
+      ],
+      ['two reports', saved(...BASE, REPORT, `${REPORT} two`), fresh(...BASE, 'Q3', 'Findings')],
+      ['a message edited inside', saved(...BASE).replace('A1', 'Z1'), fresh(...BASE)],
+      [
+        'whatever a note without a readable message holds',
+        saved(...BASE, REPORT).replace(/^.*(?:User|Perplexity).*$/gm, 'heading'),
+        fresh(...BASE),
+      ],
+      [
+        'a memo on an answer whose question was removed',
+        saved('Q1', 'A1', 'A2') + MEMO,
+        fresh(...BASE),
+      ],
+      [
+        'memos on a repeated question and its answer',
+        saved(`Q again${MEMO}`, `Answer${MEMO}`),
+        fresh('Q0', 'A0', 'Q again', 'Answer', 'Q again', 'Answer'),
+      ],
+      [
+        'the report, when a repeated question got its first words as an answer',
+        saved('Q again', REPORT),
+        fresh('Q again', 'Findings', 'Q again'),
+      ],
+      [
+        // Accepted: REQ requirement 5, second exception.
+        'a memo on the first answer, when the first question is repeated',
+        saved('Q again', `First${MEMO}`, 'Q again', 'Second'),
+        fresh('Q again', 'First', 'Q again', 'Second'),
+      ],
+    ])('misses %s', (_name, existing, extraction) => {
+      expect(hasMessageMissingFrom(existing, extraction)).toBe(true);
+    });
+
+    it.each<[string, string, string]>([
+      ['the same conversation', saved(...BASE), fresh(...BASE)],
+      ['a grown conversation', saved(...BASE), fresh(...BASE, 'Q3', 'A3')],
+      ['a report that was captured again', saved(...BASE, REPORT), fresh(...BASE, REPORT)],
+      ['a code block the save step renamed', saved('Q1', CODE), fresh('Q1', CODE)],
+      ['a code block saved before it was renamed', fresh('Q1', CODE), fresh('Q1', CODE)],
+      ['a memo at the end', saved(...BASE) + MEMO, fresh(...BASE)],
+      ['a memo after a message', saved(...BASE).replace('A1', `A1${MEMO}`), fresh(...BASE)],
+      ['an answer saved half-written', saved('Q1', 'half an'), fresh('Q1', 'half an answer')],
+      ['a later window', saved('Q2', 'A2'), fresh(...BASE)],
+      ['a later window that starts with an answer', saved('A1', 'Q2', 'A2'), fresh(...BASE)],
+      ['a later window, memo on its question', saved(`Q2${MEMO}`, 'A2'), fresh(...BASE)],
+      ['a later window, memos on both', saved(`Q2${MEMO}`, `A2${MEMO}`), fresh(...BASE)],
+      ['a message removed from the note', saved('Q1', 'A1', 'A2'), fresh(...BASE)],
+      [
+        'an answer removed, memo on the next question',
+        saved('Q1', `Q2${MEMO}`, 'A2'),
+        fresh(...BASE),
+      ],
+      [
+        'a memo on a repeated question only',
+        saved(`Q again${MEMO}`, 'Answer'),
+        fresh('Q0', 'A0', 'Q again', 'Answer', 'Q again', 'Answer'),
+      ],
+      [
+        'a whole note whose first question is repeated',
+        saved('Q again', 'First', 'Q again', 'Second'),
+        fresh('Q again', 'First', 'Q again', 'Second'),
+      ],
+      [
+        'a whole note, memo on the answer to a later repeated question',
+        saved('Q0', 'A0', 'Q again', `First${MEMO}`, 'Q again', 'Second'),
+        fresh('Q0', 'A0', 'Q again', 'First', 'Q again', 'Second'),
+      ],
+      ['an empty note', '\n', fresh(...BASE)],
+    ])('misses nothing for %s', (_name, existing, extraction) => {
+      expect(hasMessageMissingFrom(existing, extraction)).toBe(false);
+    });
+  }
+);

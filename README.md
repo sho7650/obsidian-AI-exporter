@@ -151,7 +151,7 @@ Gemini- and ChatGPT-generated images are captured and exported automatically (se
 2. Click the "Sync" button
 3. The report content will be extracted alongside normal conversation messages
 
-If a report is still collapsed, the rest of the conversation is saved and the extension warns you; open the report and sync again. The warning relies on Perplexity's English interface.
+If a report is still collapsed, the rest of the conversation is saved and the extension warns you; open the report and sync again. If the note already has content that this sync did not capture, such as a report you saved earlier, nothing is written, so the saved report is kept. Both the warning and this protection rely on Perplexity's English interface.
 
 **ChatGPT Deep Research: not supported.**
 
