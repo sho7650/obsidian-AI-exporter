@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.15.6](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.15.5...v2.15.6) (2026-12-29)
+
+
+### Bug Fixes
+
+* read conversations from the new gemini page layout ([#702](https://github.com/sho7650/obsidian-AI-exporter/issues/702)) ([623c15c](https://github.com/sho7650/obsidian-AI-exporter/commit/623c15c909272fb258b85967cf1651e6f4295373)), closes [#664](https://github.com/sho7650/obsidian-AI-exporter/issues/664)
+
 ## [2.15.5](https://github.com/sho7650/obsidian-AI-exporter/compare/v2.15.4...v2.15.5) (2026-12-29)
 
 
