@@ -14,6 +14,7 @@
  * message makes the append refuse instead of guess.
  */
 import { splitMessages } from './message-counter';
+import { neutralizePluginSyntax } from './plugin-syntax-gate';
 
 /** How many of the note's last messages the search starts with. */
 const INITIAL_ANCHOR_SIZE = 3;
@@ -135,4 +136,69 @@ export function findAppendAnchor(existingBody: string, freshBody: string): Appen
     }
     size++;
   }
+}
+
+/** Whether a fingerprint is a question: the writer labels only those `User`. */
+function isQuestion(message: string): boolean {
+  return message.startsWith('User');
+}
+
+/** Fingerprints of a body, after the one change the save step makes to letters. */
+function comparableMessages(body: string): readonly string[] {
+  return splitMessages(neutralizePluginSyntax(body)).map(fingerprint);
+}
+
+/**
+ * Index in `extracted`, from `next` on, of the note message `message`, or -1.
+ *
+ * A message the user wrote after starts with the extracted one. For an answer
+ * that is accepted only at `next`: further on, a saved report would match any
+ * short later answer that equals its first words. A message that is contained
+ * in the extracted one loses nothing wherever it is.
+ */
+function indexOfSaved(
+  message: string,
+  extracted: readonly string[],
+  next: number,
+  allowTextAfter: boolean
+): number {
+  if (allowTextAfter && next < extracted.length && message.startsWith(extracted[next])) {
+    return next;
+  }
+  const contained = extracted.findIndex((m, i) => i >= next && m.startsWith(message));
+  if (contained >= 0 || !isQuestion(message)) return contained;
+  return extracted.findIndex((m, i) => i >= next && message.startsWith(m));
+}
+
+/** Whether `question` could also be an extracted message after `index`. */
+function isRepeatedAfter(question: string, extracted: readonly string[], index: number): boolean {
+  return extracted.some((m, i) => i > index && (m.startsWith(question) || question.startsWith(m)));
+}
+
+/**
+ * Whether the note `existingBody` holds a message that the extraction
+ * `freshBody` does not, so that writing the extraction over it loses content
+ * (ADR-054).
+ *
+ * The note's messages are looked up in order. When the place of a question is
+ * a guess (it is the note's first message, or messages before it are not in
+ * the note, and it is asked again later), text after its answer is not taken
+ * for the user's: the "answer" could be a report. When in doubt the result is
+ * true, also for a note with text but no readable message.
+ */
+export function hasMessageMissingFrom(existingBody: string, freshBody: string): boolean {
+  const existing = comparableMessages(existingBody);
+  const extracted = comparableMessages(freshBody);
+  if (existing.length === 0) return existingBody.trim() !== '';
+
+  let next = 0;
+  let isPlaceCertain = true;
+  for (const [position, message] of existing.entries()) {
+    const index = indexOfSaved(message, extracted, next, isPlaceCertain);
+    if (index < 0) return true;
+    const isGuess = isQuestion(message) && (position === 0 || index > next);
+    isPlaceCertain = !isGuess || !isRepeatedAfter(message, extracted, index);
+    next = index + 1;
+  }
+  return false;
 }

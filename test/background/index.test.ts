@@ -363,6 +363,23 @@ describe('background/index', () => {
         });
       });
 
+      it('rejects a collapsed-report flag that is not a boolean', () => {
+        const sendResponse = vi.fn();
+        capturedListener(
+          {
+            action: 'saveToOutputs',
+            outputs: ['obsidian'],
+            data: { ...validNote, hasCollapsedReport: 'yes' },
+          },
+          validSender as chrome.runtime.MessageSender,
+          sendResponse
+        );
+        expect(sendResponse).toHaveBeenCalledWith({
+          success: false,
+          error: 'Invalid message content',
+        });
+      });
+
       it('rejects a malformed image entry', () => {
         const sendResponse = vi.fn();
         capturedListener(

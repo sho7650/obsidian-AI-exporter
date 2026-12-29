@@ -147,6 +147,7 @@ export function conversationToNote(data: ConversationData, options: TemplateOpti
 
   return {
     ...(data.truncated ? { truncated: true } : {}),
+    ...(data.hasCollapsedReport ? { hasCollapsedReport: true } : {}),
     fileName,
     frontmatter,
     body,

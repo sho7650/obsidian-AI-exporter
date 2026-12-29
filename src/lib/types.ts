@@ -70,6 +70,8 @@ export interface ConversationData {
   metadata: ConversationMetadata;
   /** Auto-scroll stopped early, so earlier messages may be missing (#449). */
   truncated?: boolean;
+  /** A Deep Research report was collapsed, so its body is missing (ADR-054). */
+  hasCollapsedReport?: boolean;
   /**
    * Ordinal of the newest turn this extraction covered, on platforms that
    * expose a conversation-wide monotonic ordinal (Claude's `data-index`,
@@ -140,6 +142,12 @@ export interface ObsidianNote {
    * frontmatter — it describes this capture, not the conversation.
    */
   truncated?: boolean;
+  /**
+   * A Deep Research report was collapsed when this note was captured, so its
+   * body is missing here (ADR-054). Like {@link truncated}, it describes the
+   * capture and is never written to frontmatter.
+   */
+  hasCollapsedReport?: boolean;
   frontmatter: NoteFrontmatter;
   body: string;
   contentHash: string;

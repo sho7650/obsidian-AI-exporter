@@ -1637,6 +1637,17 @@ describe('conversationToNote — truncated capture', () => {
 
     expect(JSON.stringify(note.frontmatter)).not.toContain('truncated');
   });
+
+  it('carries a collapsed report to the note, and never to its frontmatter (ADR-054)', () => {
+    const note = conversationToNote({ ...data(), hasCollapsedReport: true }, options);
+
+    expect(note.hasCollapsedReport).toBe(true);
+    expect(JSON.stringify(note.frontmatter)).not.toContain('hasCollapsedReport');
+  });
+
+  it('omits the collapsed-report flag when no report was left out', () => {
+    expect(conversationToNote(data(), options)).not.toHaveProperty('hasCollapsedReport');
+  });
 });
 
 describe('conversationToNote — configurable frontmatter tags (issue #493)', () => {
