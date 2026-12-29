@@ -16,13 +16,18 @@
 
 import type { AIPlatform } from '../../../lib/types';
 import { SELECTORS as GEMINI } from './gemini';
+import { GEMINI_REACT_SELECTORS as GEMINI_REACT } from './gemini-react';
 import { SELECTORS as CLAUDE } from './claude';
 import { SELECTORS as CHATGPT } from './chatgpt';
 import { SELECTORS as PERPLEXITY } from './perplexity';
 import { SELECTORS as NOTEBOOKLM } from './notebooklm';
 
 export const CONVERSATION_READY_SELECTORS: Readonly<Record<AIPlatform, string>> = {
-  gemini: GEMINI.conversationTurn[0],
+  // Gemini serves two pages (ADR-055). Without the React one, a failure to read
+  // it would be reported as "no conversation yet".
+  gemini: [GEMINI.conversationTurn[0], GEMINI_REACT.userQuery, GEMINI_REACT.modelResponse].join(
+    ', '
+  ),
   claude: CLAUDE.conversationRow[0],
   chatgpt: CHATGPT.conversationTurn[0],
   // Perplexity has no turn wrapper in its contract; the query bubble is the

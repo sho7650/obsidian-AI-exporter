@@ -95,6 +95,8 @@ Chrome Extension that exports AI conversations from Google Gemini, Claude AI, Ch
 
 Gemini- and ChatGPT-generated images are captured and exported automatically (see [Image Export](#image-export)).
 
+Google is gradually rolling out a redesigned Gemini page. Conversations on both the old and the new page can be saved. On the new page, long conversations, generated images and Deep Research reports have not been verified yet; if something is missing from a note, please [open an issue](https://github.com/sho7650/obsidian-AI-exporter/issues).
+
 ### Claude
 
 1. Open a conversation on [claude.ai](https://claude.ai)
