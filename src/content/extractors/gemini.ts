@@ -3,7 +3,7 @@
  * Based on DOM analysis from elements-sample.html
  */
 
-import { BaseExtractor, type CollectedMessages } from './base';
+import { BaseExtractor, type CollectedMessages, type ScrollConfig } from './base';
 import { hostnameOf } from './deep-research-result';
 import { sanitizeHtml } from '../../lib/sanitize';
 import { ensureAllElementsLoaded, type ScrollResult } from '../../lib/scroll-load';
@@ -17,6 +17,15 @@ import type {
 } from '../../lib/types';
 
 import { SELECTORS, DEEP_RESEARCH_SELECTORS, COMPUTED_SELECTORS } from './selectors/gemini';
+import { GEMINI_REACT_SELECTORS } from './selectors/gemini-react';
+import { hasStableIds, isReactPage, ReactTranscript } from './gemini-react-page';
+
+/**
+ * How long the React page must rest at the top before older turns are ruled
+ * out. How it loads a long chat could not be measured, so this is ChatGPT's
+ * measured value (ADR-055).
+ */
+const REACT_TOP_SETTLE_MS = 2000;
 
 export class GeminiExtractor extends BaseExtractor {
   readonly platform = 'gemini';
@@ -33,6 +42,9 @@ export class GeminiExtractor extends BaseExtractor {
   private readonly images = new ImageMarkerCollector();
   private imageIdCounter = 0;
 
+  /** Turns of the React page seen by the current extraction (ADR-055). */
+  private transcript = new ReactTranscript();
+
   /** Apply the settings only Gemini has; the shared ones live in BaseExtractor. */
   protected applyPlatformSettings(settings: SyncSettings): void {
     this.enableImageExport = settings.enableImageExport ?? true;
@@ -48,18 +60,37 @@ export class GeminiExtractor extends BaseExtractor {
 
   // ========== Extraction hooks (ADR-043) ==========
 
-  /** Reset per-extraction image state before extractMessages() populates it. */
+  /** Reset per-extraction state before extractMessages() populates it. */
   protected onExtractStart(): void {
     this.imageIdCounter = 0;
     this.images.reset();
+    this.transcript = new ReactTranscript();
   }
 
   /**
-   * Gemini lazy-loads older turns into one mounted list, so it scrolls to the
-   * top first and then reads the DOM once — not the per-window accumulation
-   * that getScrollConfig() drives for virtualized platforms.
+   * Only the React page scrolls through the shared engine. Whether it evicts
+   * turns or loads older ones late is unknown, and accumulating covers both.
+   * Without stable ids the page is read once instead, as on Perplexity (ADR-053).
+   */
+  protected getScrollConfig(): ScrollConfig | null {
+    if (!isReactPage() || !hasStableIds()) return null;
+    return {
+      container: [GEMINI_REACT_SELECTORS.scrollContainer],
+      topSettleMs: REACT_TOP_SETTLE_MS,
+      settleAfterGrowth: true,
+      harvest: () => this.transcript.harvest(),
+    };
+  }
+
+  /**
+   * The Angular page lazy-loads older turns into one mounted list, so it scrolls
+   * to the top first and then reads the DOM once — not the per-window
+   * accumulation that getScrollConfig() drives for the React page.
    */
   protected async collectMessages(): Promise<CollectedMessages> {
+    if (isReactPage()) {
+      return this.reportIncompleteExchanges(await super.collectMessages());
+    }
     const scrollResult = await this.runAutoScroll();
     const messages = this.extractMessages();
     // One builder for both engines, so the warning text cannot drift (ADR-032);
@@ -71,6 +102,23 @@ export class GeminiExtractor extends BaseExtractor {
       this.scrollDeadlines
     );
     return warning ? { messages, warning, truncated: true } : { messages };
+  }
+
+  /** Mark the capture partial when the React page showed only half an exchange. */
+  private reportIncompleteExchanges(collected: CollectedMessages): CollectedMessages {
+    const count = this.transcript.countIncomplete();
+    if (count === 0) return collected;
+
+    const subject = count === 1 ? '1 exchange is' : `${count} exchanges are`;
+    const advice = this.enableAutoScroll ? '' : ' Turn on Auto-scroll in Settings and sync again.';
+    const warning =
+      `${subject} missing a question or an answer, ` +
+      `so part of the conversation may not be exported.${advice}`;
+    return {
+      ...collected,
+      warning: collected.warning ? `${collected.warning} ${warning}` : warning,
+      truncated: true,
+    };
   }
 
   /** Fetch the captured generated images (blob → base64) and attach them. */
@@ -180,9 +228,12 @@ export class GeminiExtractor extends BaseExtractor {
    * only DOM fallback.
    */
   getTitle(): string {
+    const { promptContent } = GEMINI_REACT_SELECTORS;
+    const firstLine = isReactPage()
+      ? [`${promptContent} > p`, promptContent]
+      : SELECTORS.queryTextLine;
     return (
-      this.getPageTitle() ??
-      this.getFirstMessageTitle(SELECTORS.queryTextLine, 'Untitled Gemini Conversation')
+      this.getPageTitle() ?? this.getFirstMessageTitle(firstLine, 'Untitled Gemini Conversation')
     );
   }
 
@@ -191,6 +242,10 @@ export class GeminiExtractor extends BaseExtractor {
    * Iterates through each conversation-container to extract Q&A pairs
    */
   extractMessages(): ConversationMessage[] {
+    if (isReactPage()) {
+      return this.transcript.harvest().map(entry => entry.value);
+    }
+
     const messages: ConversationMessage[] = [];
 
     // Get all conversation turns (each contains one Q&A pair)

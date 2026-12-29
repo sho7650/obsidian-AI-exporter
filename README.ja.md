@@ -95,6 +95,8 @@ Google Gemini、Claude AI、ChatGPT、Perplexity、Gemini Notebook（旧 Noteboo
 
 Gemini と ChatGPT が生成した画像も、自動で取り込んでエクスポートします（[画像エクスポート](#画像エクスポート)を参照）。
 
+Gemini では、新しいデザインの画面が段階的に公開されています。会話は、これまでの画面と新しい画面のどちらでも保存できます。新しい画面での長い会話、生成画像、Deep Research レポートはまだ確認できていません。ノートに抜けがあれば、[Issue](https://github.com/sho7650/obsidian-AI-exporter/issues) でお知らせください。
+
 ### Claude
 
 1. [claude.ai](https://claude.ai) で会話を開く

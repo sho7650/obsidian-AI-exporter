@@ -9,7 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mergeWindow } from '../../src/lib/scroll-merge';
-import { accumulateWhileScrolling } from '../../src/lib/scroll-accumulate';
+import { accumulateWhileScrolling, type AccumulateOptions } from '../../src/lib/scroll-accumulate';
 import { DEFAULT_SCROLL_DEADLINES } from '../../src/lib/scroll-deadlines';
 
 describe('mergeWindow', () => {
@@ -540,6 +540,66 @@ describe('accumulateWhileScrolling', () => {
 
     expect(result.fullyLoaded).toBe(false);
     expect(result.stopReason).toBe('idle-timeout');
+  });
+
+  describe('settleAfterGrowth (issue #664)', () => {
+    const OPTIONS = { topSettleMs: 2000, settleAfterGrowth: true };
+
+    /** Fits the viewport on open; one older turn arrives at each given time. */
+    function createLateList(arrivalsMs: number[]) {
+      const container = document.createElement('div');
+      let items = [{ key: 'newest', value: 'newest' }];
+      arrivalsMs.forEach(ms => {
+        setTimeout(() => {
+          items = [{ key: `at-${ms}`, value: `at-${ms}` }, ...items];
+        }, ms);
+      });
+      return { container, harvest: () => items };
+    }
+
+    async function pass(arrivalsMs: number[], options: AccumulateOptions) {
+      const { container, harvest } = createLateList(arrivalsMs);
+      const promise = accumulateWhileScrolling(
+        container,
+        harvest,
+        DEFAULT_SCROLL_DEADLINES,
+        options
+      );
+      await vi.runAllTimersAsync();
+      return promise;
+    }
+
+    it('waits for older turns when the conversation fits the viewport', async () => {
+      const result = await pass([1000], OPTIONS);
+
+      expect(result.stopReason).toBe('complete');
+      expect(result.items).toEqual(['at-1000', 'newest']);
+    });
+
+    it('restarts the wait each time older turns arrive at the top', async () => {
+      const result = await pass([1800, 3600, 5400], OPTIONS);
+
+      expect(result.stopReason).toBe('complete');
+      expect(result.items).toEqual(['at-5400', 'at-3600', 'at-1800', 'newest']);
+    });
+
+    it('leaves a conversation that fits the viewport alone when it is not set', async () => {
+      const result = await pass([1000], { topSettleMs: 2000 });
+
+      expect(result.skipped).toBe(true);
+      expect(result.iterations).toBe(0);
+      expect(result.items).toEqual(['newest']);
+    });
+
+    it('ends as partial in a hidden tab, where nothing loads', async () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      try {
+        const result = await pass([], OPTIONS);
+        expect(result.stopReason).toBe('idle-timeout');
+      } finally {
+        Reflect.deleteProperty(document, 'visibilityState');
+      }
+    });
   });
 
   describe('while the tab is hidden (issue #515)', () => {

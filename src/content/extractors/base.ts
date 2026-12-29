@@ -56,6 +56,8 @@ export interface ScrollConfig {
    * platforms that load older turns only once the top is reached (ADR-042).
    */
   readonly topSettleMs?: number;
+  /** Apply the rest at the top without exception; see AccumulateOptions (ADR-055). */
+  readonly settleAfterGrowth?: boolean;
   /** Runs once before the pass, e.g. to release a page's stick-to-bottom. */
   beforeScroll?(container: HTMLElement): void;
   /**
@@ -261,7 +263,7 @@ export abstract class BaseExtractor implements IConversationExtractor {
       container,
       () => config.harvest(),
       this.scrollDeadlines,
-      { topSettleMs: config.topSettleMs }
+      { topSettleMs: config.topSettleMs, settleAfterGrowth: config.settleAfterGrowth }
     );
     // Re-index into contiguous conversation order after de-duplication.
     const messages = result.items.map((message, index) => ({ ...message, index }));

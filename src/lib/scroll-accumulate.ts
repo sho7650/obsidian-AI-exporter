@@ -48,6 +48,13 @@ export interface AccumulateOptions {
    * Default 0: completion is decided by stability alone.
    */
   readonly topSettleMs?: number;
+  /**
+   * Apply {@link topSettleMs} without exception: also to a conversation that
+   * fits the viewport on open, and again each time turns arrive while the view
+   * rests at the top. For a platform whose loading could not be measured
+   * (Gemini's React page, issue #664); it costs a short conversation the wait.
+   */
+  readonly settleAfterGrowth?: boolean;
 }
 
 /** Result of accumulating a virtualized conversation via scrolling. */
@@ -106,7 +113,8 @@ export async function accumulateWhileScrolling<T>(
   const acc = createAccumulator(harvest);
   const axis = createScrollAxis(container);
 
-  if (await seedAtBottom(axis, acc.ingest)) {
+  const fits = await seedAtBottom(axis, acc.ingest);
+  if (fits && !options.settleAfterGrowth) {
     console.info('[G2O] No scroll range on open, conversation fits without scrolling');
     return toResult(acc, 0, 'complete', true);
   }
@@ -120,7 +128,7 @@ export async function accumulateWhileScrolling<T>(
     axis,
     accumulateStep(container),
     deadlines,
-    options.topSettleMs ?? 0,
+    options,
     () => {
       const before = acc.size;
       acc.ingest();
@@ -237,6 +245,24 @@ async function stepUp(
 }
 
 /**
+ * Tracks whether the view has rested at the top for `topSettleMs`.
+ *
+ * The top counts only from the moment the view arrived there; older turns
+ * loading above push it back down and restart the wait (issue #515). With
+ * `settleAfterGrowth`, turns that arrive without moving the view restart it too
+ * (issue #664).
+ */
+function createTopRest({ topSettleMs = 0, settleAfterGrowth = false }: AccumulateOptions) {
+  let since: number | null = null;
+  return (atTop: boolean, grew: boolean): boolean => {
+    if (!atTop || (settleAfterGrowth && grew)) since = null;
+    if (!atTop) return false;
+    since ??= Date.now();
+    return Date.now() - since >= topSettleMs;
+  };
+}
+
+/**
  * Scroll a container upward one step per iteration until harvesting stops
  * yielding new turns while pinned at the top, or the progress-aware deadline
  * ({@link SCROLL_IDLE_TIMEOUT} / {@link SCROLL_MAX_TIMEOUT}) elapses.
@@ -268,14 +294,14 @@ async function scrollUpUntilStable(
   axis: ScrollAxis,
   step: number,
   deadlines: ScrollDeadlines,
-  topSettleMs: number,
+  options: AccumulateOptions,
   onWindow: () => boolean
 ): Promise<{ iterations: number; stopReason: ScrollStopReason }> {
   let stable = 0;
   let iterations = 0;
   const startTime = Date.now();
   let lastProgressTime = startTime;
-  let atTopSince: number | null = null;
+  const restedAtTop = createTopRest(options);
 
   for (;;) {
     const stopReason = crossedDeadline(startTime, lastProgressTime, deadlines);
@@ -293,14 +319,11 @@ async function scrollUpUntilStable(
       lastProgressTime = Date.now(); // progress → reset the idle deadline
     }
 
-    // The top counts only from the moment the view arrived there; older turns
-    // loading above push it back down and restart the wait (issue #515). A
-    // hidden tab runs no rendering updates, so a platform that loads on scroll
-    // loads nothing there (measured live on ChatGPT): the top never counts while
-    // hidden, and the idle deadline ends the pass as partial instead.
+    // A hidden tab runs no rendering updates, so a platform that loads on scroll
+    // loads nothing there (measured live on ChatGPT, issue #515): the top never
+    // counts while hidden, and the idle deadline ends the pass as partial instead.
     const visible = document.visibilityState !== 'hidden';
-    atTopSince = after <= 0 && visible ? (atTopSince ?? Date.now()) : null;
-    const settled = atTopSince !== null && Date.now() - atTopSince >= topSettleMs;
+    const settled = restedAtTop(after <= 0 && visible, grew);
 
     if (grew) {
       stable = 0;
