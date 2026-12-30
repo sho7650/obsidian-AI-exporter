@@ -67,7 +67,7 @@
       "rollup": "2.80.0"
     },
     "undici": "^7.29.0",
-    "minimatch": "^11.0.10"
+    "minimatch": "^11.0.31"
   },
   "author": "",
   "license": "MIT"
